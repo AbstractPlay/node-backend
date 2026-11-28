@@ -24,6 +24,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Changed
 
+- **Auth API:** Prod `auth_write_move` caps **18 / 90 / 350** per minute/hour/day (was 12 / 50 / 200) and global **55 / 700 / 2500** minute/hour/day (was 40 / 650) after legitimate heavy `submit_move` use on prod (`submit_arena_move` shares move scope).
 - **Notifications:** Per-category web push prefs (`settings.all.pushNotifications`, same keys as email); `sendUserPushIfEnabled` gates all push call sites. Realtime your-turn push only when `toMove` seat changes; richer your-turn / game-over push copy; `collapseKey` on push payload for focused-tab toast dedupe (coordinated front deploy).
 - **Ops:** CloudWatch log retention — `query` **7** days, `authQuery` **14** days (`serverless.yml`; applies per stage on API deploy).
 - **Ops:** Slim RPC access logs — `query` / `authQuery` each emit one structured line per request with `statusCode`, optional `rateLimit` (`scope` + `window`), and `parsKeys` / `sourceIp`; `auth_query_rate_limited` / `public_query_rate_limited` warns include `requestId` for correlation (dev-only `public_query_verbose` unchanged).
