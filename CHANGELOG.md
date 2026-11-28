@@ -26,7 +26,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 - **Notifications:** Per-category web push prefs (`settings.all.pushNotifications`, same keys as email); `sendUserPushIfEnabled` gates all push call sites. Realtime your-turn push only when `toMove` seat changes; richer your-turn / game-over push copy; `collapseKey` on push payload for focused-tab toast dedupe (coordinated front deploy).
 - **Ops:** CloudWatch log retention — `query` **7** days, `authQuery` **14** days (`serverless.yml`; applies per stage on API deploy).
-- **Ops:** Slim RPC access logs — `query` logs structured `public_query` line (no full API GW event; dev-only `pars` verbose); `authQuery` logs `auth_query` with `sub` + `requestId`.
+- **Ops:** Slim RPC access logs — `query` / `authQuery` each emit one structured line per request with `statusCode`, optional `rateLimit` (`scope` + `window`), and `parsKeys` / `sourceIp`; `auth_query_rate_limited` / `public_query_rate_limited` warns include `requestId` for correlation (dev-only `public_query_verbose` unchanged).
 - **Ops:** Prod REST API stage throttle **25 RPS / burst 75** (`/*/*`) via `npm run apply-api-gateway-stage-throttle` after API deploy (GitHub Actions prod); limits documented in `serverless.yml` `custom.apiGatewayStageThrottle`.
 - **Ops:** Dev REST API stage throttle **25 RPS / burst 75** (aligned with prod; fixes bursty live `get_exploration` hitting API Gateway 429); dev `query` / `authQuery` reserved concurrency **10** / **15** (CI apply after dev API deploy).
 - **Ops:** Prod regional **WAFv2** on REST API stage — per-IP rate block **2000 req / 5 min** (`RestApiWebAcl` in API stack; prod only).

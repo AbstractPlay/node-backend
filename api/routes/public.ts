@@ -37,6 +37,7 @@ import { listArenaTimeControlsPublic } from '../../lib/arena/listTimeControlsPub
 import { listArenaTablesPublic } from '../../lib/arena/arenaTableHandlers.js';
 import { remindUsernameOpen } from '../../lib/auth/remindUsername.js';
 import { unsubscribeEmailOpen } from '../../lib/auth/unsubscribeEmail.js';
+import type { RpcRateLimitLogFields } from '../../lib/api/rpcAccessLog.js';
 import { rateLimitExceededResponse } from '../../lib/api/rateLimitResponse.js';
 import { enforcePublicReadRateLimit } from '../../lib/rateLimit/publicReadLimits.js';
 
@@ -77,10 +78,20 @@ export const publicRoutes: Record<string, PublicRouteHandler> = {
   unsubscribe_email: (pars) => unsubscribeEmailOpen(pars),
 };
 
+export type PublicQueryLogContext = {
+  requestId?: string;
+  sourceIp?: string;
+};
+
+export type PublicQueryHandlerResult = ApiHandlerResult & {
+  rateLimit?: RpcRateLimitLogFields;
+};
+
 export async function runPublicQuery(
   queryName: string | undefined,
   pars: any,
-): Promise<ApiHandlerResult> {
+  logCtx?: PublicQueryLogContext,
+): Promise<PublicQueryHandlerResult> {
   const handler = queryName ? publicRoutes[queryName] : undefined;
   if (!handler) {
     return {
@@ -99,8 +110,9 @@ export async function runPublicQuery(
       scope: rate.scope,
       window: rate.window,
       clientIp: typeof pars?._clientIp === 'string' ? pars._clientIp : undefined,
+      requestId: logCtx?.requestId,
     }));
-    return rateLimitExceededResponse();
+    return { ...rateLimitExceededResponse(), rateLimit: { scope: rate.scope, window: rate.window } };
   }
   const result = await handler(pars);
   return result ?? {
