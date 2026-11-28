@@ -44,19 +44,26 @@ export const query = async (event: {
     pars = { ...pars, _clientIp: sourceIp };
   }
 
-  logPublicQueryAccess({
-    httpMethod: event.httpMethod,
-    query: queryName,
-    sourceIp,
-    requestId,
-    parsKeys: rpcParsKeyList(pars),
-  });
-
   if (isDev && pars !== undefined) {
     console.log(
       JSON.stringify({ evt: 'public_query_verbose', query: queryName, pars }),
     );
   }
 
-  return runPublicQuery(queryName, pars);
+  const result = await runPublicQuery(queryName, pars, {
+    requestId,
+    sourceIp,
+  });
+
+  logPublicQueryAccess({
+    httpMethod: event.httpMethod,
+    query: queryName,
+    sourceIp,
+    requestId,
+    parsKeys: rpcParsKeyList(pars),
+    statusCode: result.statusCode,
+    rateLimit: result.rateLimit,
+  });
+
+  return result;
 };

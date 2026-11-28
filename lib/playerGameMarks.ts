@@ -11,6 +11,7 @@ import {
 import { gameRecordSk, isGameParticipant, type GameForCommentAuth } from './commentAuth.js';
 import { decompressGameState } from './gameState.js';
 import { shouldKeepCompletedGame, type GameRecord } from './gameProjector.js';
+import { GAME_ACTIVE_SUMMARY_PROJECTION } from './gameRecordSummary.js';
 
 export type GameMarkPlayer = { id: string; name: string; time?: number; skipRating?: boolean };
 
@@ -77,6 +78,27 @@ function isCompletedToMove(toMove: string | boolean[] | undefined | null): boole
   return toMove === '' || toMove === null || toMove === undefined;
 }
 
+/** Whether `buildGameSummary` must parse stored `state` (legacy or incomplete row). */
+export function gameMarkNeedsEngineState(source: GameMarkSource): boolean {
+  const completed = isCompletedToMove(source.toMove);
+  if (source.numMoves === undefined) {
+    return true;
+  }
+  if (source.gameStarted === undefined) {
+    return true;
+  }
+  if (source.variants === undefined) {
+    return true;
+  }
+  if (completed && source.gameEnded === undefined) {
+    return true;
+  }
+  if (completed && source.winner === undefined) {
+    return true;
+  }
+  return false;
+}
+
 async function queryAllItems(
   client: DynamoDBDocumentClient,
   params: QueryCommandInput,
@@ -103,13 +125,15 @@ async function getGameRecord(
   gameId: string,
   cbit: 0 | 1,
 ): Promise<GameMarkSource | undefined> {
+  const key = {
+    pk: 'GAME',
+    sk: gameRecordSk(metaGame, cbit, gameId),
+  };
   const data = await client.send(
     new GetCommand({
       TableName: tableName,
-      Key: {
-        pk: 'GAME',
-        sk: gameRecordSk(metaGame, cbit, gameId),
-      },
+      Key: key,
+      ProjectionExpression: GAME_ACTIVE_SUMMARY_PROJECTION,
     }),
   );
   if (data.Item === undefined) {
@@ -118,6 +142,20 @@ async function getGameRecord(
   const game = data.Item as GameMarkSource;
   if (!Array.isArray(game.players)) {
     game.players = [];
+  }
+  if (gameMarkNeedsEngineState(game) && game.state === undefined) {
+    const stateRow = await client.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: key,
+        ProjectionExpression: '#st',
+        ExpressionAttributeNames: { '#st': 'state' },
+      }),
+    );
+    const stored = stateRow.Item?.state;
+    if (typeof stored === 'string') {
+      game.state = stored;
+    }
   }
   return game;
 }

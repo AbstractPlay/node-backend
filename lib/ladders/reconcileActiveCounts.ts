@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import { isActiveDashboardGame } from '../dashboardGames.js';
 import { parseGameSk } from '../gameProjector.js';
+import { GAME_LADDER_RECONCILE_PROJECTION } from '../gameRecordSummary.js';
 import { queryAllItems } from './dynamoPages.js';
 import type { LadderGameRecord, LadderPlayerRecord, LadderRecord } from './types.js';
 
@@ -87,6 +88,7 @@ export async function buildOpenLadderGameCounts(
             pk: 'GAME',
             sk: `${link.metaGame}#0#${link.gameId}`,
           })),
+          ProjectionExpression: GAME_LADDER_RECONCILE_PROJECTION,
         },
       },
     }));

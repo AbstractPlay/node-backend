@@ -13,4 +13,13 @@ describe('rpcParsKeyList', () => {
     expect(rpcParsKeyList(null)).toEqual([]);
     expect(rpcParsKeyList(['a'])).toEqual([]);
   });
+
+  it('lists typical submit_move pars keys without values', () => {
+    expect(rpcParsKeyList({ id: 'g1', metaGame: 'chess', move: 'e2e4', exploration: [] })).toEqual([
+      'exploration',
+      'id',
+      'metaGame',
+      'move',
+    ]);
+  });
 });
