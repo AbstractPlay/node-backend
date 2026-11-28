@@ -2,6 +2,7 @@ import {
   BatchGetCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
+import { decompressGameState } from './gameState.js';
 import {
   resolveNumMoves,
   toCurrentSummary,
@@ -16,6 +17,8 @@ export const GAME_ACTIVE_SUMMARY_ATTR_NAMES = {
 
 /** Attributes required by `toCurrentSummary` / public current-game list. */
 export const GAME_ACTIVE_SUMMARY_PROJECTION = [
+  'pk',
+  'sk',
   'id',
   'metaGame',
   'numPlayers',
@@ -35,6 +38,12 @@ export const GAME_ACTIVE_SUMMARY_PROJECTION = [
   'arenaTcId',
   'arenaClock',
 ].join(', ');
+
+function gameRecordKey(record: GameRecordListSlice): { pk: string; sk: string } {
+  const pk = record.pk ?? 'GAME';
+  const sk = record.sk ?? `${record.metaGame}#0#${record.id}`;
+  return { pk, sk };
+}
 
 /** Minimal attrs for ladder concurrency reconcile (open-game counts). */
 export const GAME_LADDER_RECONCILE_PROJECTION = 'pk, sk, toMove, players';
@@ -111,18 +120,18 @@ export async function attachStateForMissingNumMoves(
     ? await batchGetStateBySk(
       client,
       tableName,
-      missing.map((r) => ({ pk: r.pk ?? 'GAME', sk: r.sk })),
+      missing.map((r) => gameRecordKey(r)),
     )
     : new Map<string, string>();
 
   return records.map((record) => {
-    const pk = record.pk ?? 'GAME';
-    const state = record.state
-      ?? stateBySk.get(record.sk)
-      ?? '';
+    const { pk, sk } = gameRecordKey(record);
+    const rawState = record.state ?? stateBySk.get(sk) ?? '';
+    const state = rawState !== '' ? decompressGameState(rawState) : '';
     return {
       ...record,
       pk,
+      sk,
       numPlayers: record.numPlayers ?? (record.players?.length ?? 2),
       players: record.players ?? [],
       clockHard: record.clockHard ?? false,
