@@ -1,6 +1,6 @@
 import { GetCommand, PutCommand, UpdateCommand, DeleteCommand, QueryCommand, BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 import { SendEmailCommand } from '@aws-sdk/client-ses';
-import { gameinfo, GameFactory } from '@abstractplay/gameslib';
+import { gameinfo } from '@abstractplay/gameslib';
 import { isMetaGamePlayableOnStage } from '../metaGameRetraction.js';
 import { validateToken } from '@sunknudsen/totp';
 import { ddbDocClient } from '../ddb.js';
@@ -15,8 +15,14 @@ import {
 import { feedbackErrorResponse } from '../api/feedbackHttp.js';
 import type { User, UsersData } from '../api/types.js';
 
-import { hydrateGameState } from '../gameState.js';
 import { sanitizeInGameCommentedFlags } from '../gameComments.js';
+import {
+  attachStateForMissingNumMoves,
+  GAME_ACTIVE_SUMMARY_ATTR_NAMES,
+  GAME_ACTIVE_SUMMARY_PROJECTION,
+  toPublicCurrentGameListItem,
+  type GameRecordListSlice,
+} from '../gameRecordSummary.js';
 import { loadSummaryPlayerCountsByUid } from '../summaryRatings.js';
 import {
   queryRecentCompletedGames,
@@ -33,18 +39,6 @@ import {
   filterActiveUserDirectoryRows,
   parseUserNamesAllFlag,
 } from '../playerActivityWindow.js';
-
-type FullGame = {
-  metaGame: string;
-  state: string;
-  id: string;
-  players: User[];
-  toMove?: string;
-  gameStarted?: number;
-  commented?: number;
-  variants?: string[];
-  playMode?: string;
-};
 
 export async function userNames(pars?: { all?: unknown }) {
   const includeAll = parseUserNamesAllFlag(pars?.all);
@@ -134,28 +128,19 @@ export async function games(pars: { metaGame: string, type: string; }) {
 
   if (pars.type === "current") {
     try {
+      const tableName = process.env.ABSTRACT_PLAY_TABLE!;
       const gamesData = await ddbDocClient.send(
         new QueryCommand({
-          TableName: process.env.ABSTRACT_PLAY_TABLE,
+          TableName: tableName,
           KeyConditionExpression: "#pk = :pk and begins_with(#sk, :sk)",
           ExpressionAttributeValues: { ":pk": "GAME", ":sk": game + '#0#' },
-          ExpressionAttributeNames: { "#pk": "pk", "#sk": "sk" },
+          ExpressionAttributeNames: GAME_ACTIVE_SUMMARY_ATTR_NAMES,
+          ProjectionExpression: GAME_ACTIVE_SUMMARY_PROJECTION,
         }));
 
-      const gamelist = (gamesData.Items as FullGame[]).map(hydrateGameState);
-
-      const returnlist = gamelist.map(g => {
-        const state = GameFactory(g.metaGame, g.state); // JSON.parse(g.state);
-        if (state === undefined) {
-          throw new Error(`Could not parse game state for ${g.metaGame}:\n${g.state}`);
-        }
-        return {
-          "id": g.id, "metaGame": g.metaGame, "players": g.players, "toMove": g.toMove, "gameStarted": g.gameStarted,
-          "numMoves": state.stack.length - 1, "variants": state.variants, "commented": g.commented || 0,
-          ...(g.playMode === 'arena' ? { playMode: 'arena' as const } : {}),
-        }
-      });
-      const tableName = process.env.ABSTRACT_PLAY_TABLE!;
+      const slices = (gamesData.Items ?? []) as GameRecordListSlice[];
+      const enriched = await attachStateForMissingNumMoves(ddbDocClient, tableName, slices);
+      const returnlist = enriched.map((g) => toPublicCurrentGameListItem(g));
       await sanitizeInGameCommentedFlags(ddbDocClient, tableName, returnlist);
       return {
         statusCode: 200,
