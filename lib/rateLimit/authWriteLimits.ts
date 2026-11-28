@@ -15,13 +15,13 @@ const WINDOW_ORDER: RateLimitWindow[] = ['minute', 'hour', 'day'];
 
 type FixedWindowLimits = Partial<Record<RateLimitWindow, number>>;
 
-/** Prod caps — calibrated from CloudWatch auth_query 2026-11-19→20; dev ×10. */
+/** Prod caps — dev ×10. Move bucket raised 2026-11-28 after prod soak (active corresp. players). */
 const PROD_SCOPE_LIMITS: Record<string, FixedWindowLimits> = {
   auth_write_exploration: { minute: 40, hour: 700, day: 2_500 },
-  auth_write_move: { minute: 12, hour: 50, day: 200 },
+  auth_write_move: { minute: 18, hour: 90, day: 350 },
   auth_write_create: { minute: 6, hour: 20, day: 50 },
   auth_write_comment: { minute: 15, hour: 60, day: 200 },
-  [AUTH_WRITE_GLOBAL_SCOPE]: { minute: 40, hour: 650, day: 2_500 },
+  [AUTH_WRITE_GLOBAL_SCOPE]: { minute: 55, hour: 700, day: 2_500 },
 };
 
 const DEV_LIMIT_MULTIPLIER = 10;

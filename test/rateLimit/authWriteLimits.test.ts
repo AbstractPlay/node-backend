@@ -94,7 +94,7 @@ test('enforceAuthWriteRateLimit applies dev multiplier on move minute cap', asyn
     },
   );
   assert.ok(limits.length >= 1);
-  assert.equal(limits[0], 12 * 10);
+  assert.equal(limits[0], 18 * 10);
 });
 
 test('every auth route is read/admin exempt or subject to write limits', () => {
