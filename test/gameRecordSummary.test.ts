@@ -5,6 +5,7 @@ import {
   type GameMarkSource,
 } from '../lib/playerGameMarks.js';
 import {
+  GAME_ACTIVE_SUMMARY_PROJECTION,
   toPublicCurrentGameListItem,
   type GameRecordListSlice,
 } from '../lib/gameRecordSummary.js';
@@ -56,6 +57,13 @@ describe('toPublicCurrentGameListItem', () => {
       playMode: 'arena',
     });
     assert.equal(item.playMode, 'arena');
+  });
+});
+
+describe('GAME_ACTIVE_SUMMARY_PROJECTION', () => {
+  it('includes pk and sk for BatchGet backfill keys', () => {
+    assert.match(GAME_ACTIVE_SUMMARY_PROJECTION, /\bpk\b/);
+    assert.match(GAME_ACTIVE_SUMMARY_PROJECTION, /\bsk\b/);
   });
 });
 
