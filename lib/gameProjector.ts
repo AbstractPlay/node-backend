@@ -347,6 +347,29 @@ export async function refreshCompletedGameIndexes(
   await putCompletedGameIndexes(docClient, tableName, game, summary);
 }
 
+async function patchCompletedGameCommented(
+  docClient: DynamoDBDocumentClient,
+  tableName: string,
+  game: GameRecord,
+  commented: number | undefined,
+): Promise<void> {
+  const sk = completedGameIndexSk(game.lastMoveTime, game.id);
+  const value = commented ?? 0;
+  const keys = [
+    { pk: 'COMPLETEDGAMES', sk },
+    { pk: `COMPLETEDGAMES#${game.metaGame}`, sk },
+    ...game.players.map(p => ({ pk: `COMPLETEDGAMES#${p.id}`, sk })),
+  ];
+  await Promise.all(keys.map(key =>
+    docClient.send(new UpdateCommand({
+      TableName: tableName,
+      Key: key,
+      UpdateExpression: 'SET commented = :c',
+      ExpressionAttributeValues: { ':c': value },
+    }))
+  ));
+}
+
 async function putCompletedGameIndexes(
   docClient: DynamoDBDocumentClient,
   tableName: string,
@@ -473,6 +496,14 @@ async function handleCompletedGameModify(
   const lastMoveTimeChanged = oldGame !== undefined
     && oldGame.lastMoveTime !== game.lastMoveTime;
   if (!commentedChanged && !lastMoveTimeChanged) {
+    return;
+  }
+  if (commentedChanged && !lastMoveTimeChanged) {
+    const numMoves = resolveNumMoves(game);
+    if (!shouldKeepCompletedGame(game, numMoves)) {
+      return;
+    }
+    await patchCompletedGameCommented(docClient, tableName, game, game.commented);
     return;
   }
   const numMoves = resolveNumMoves(game);

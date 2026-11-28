@@ -1,7 +1,12 @@
 import { BatchGetCommand } from '@aws-sdk/lib-dynamodb';
 import { ddbDocClient } from '../ddb.js';
 import { isActiveDashboardGame } from '../dashboardGames.js';
-import { toCurrentSummary, type GameRecord } from '../gameProjector.js';
+import {
+  attachStateForMissingNumMoves,
+  GAME_ACTIVE_SUMMARY_PROJECTION,
+  toCurrentSummaryFromListSlice,
+  type GameRecordListSlice,
+} from '../gameRecordSummary.js';
 import { queryAllItems } from './dynamoPages.js';
 import { getLadderRecord } from './ladderStore.js';
 import {
@@ -13,7 +18,7 @@ import type { LadderGameRecord } from './types.js';
 export const LADDER_ACTIVITY_WINDOW_DAYS = 30;
 export const LADDER_ACTIVITY_OUTCOMES_CAP = 500;
 
-export type LadderActivityActiveGame = ReturnType<typeof toCurrentSummary>;
+export type LadderActivityActiveGame = ReturnType<typeof toCurrentSummaryFromListSlice>;
 
 export type LadderActivityOutcome =
   | ({ gameId: string; settledAt: number; snapshotComplete: true } & LadderGameSnapshotAttrs)
@@ -92,15 +97,17 @@ export async function getLadderActivityData(
             pk: 'GAME',
             sk: `${metaGame}#0#${link.gameId}`,
           })),
+          ProjectionExpression: GAME_ACTIVE_SUMMARY_PROJECTION,
         },
       },
     }));
-    const items = (batch.Responses?.[tableName] ?? []) as GameRecord[];
+    const slices = (batch.Responses?.[tableName] ?? []) as GameRecordListSlice[];
+    const items = await attachStateForMissingNumMoves(ddbDocClient, tableName, slices);
     for (const item of items) {
       if (!isActiveDashboardGame({ toMove: item.toMove })) {
         continue;
       }
-      activeGames.push(toCurrentSummary(item));
+      activeGames.push(toCurrentSummaryFromListSlice(item));
     }
   }
 
