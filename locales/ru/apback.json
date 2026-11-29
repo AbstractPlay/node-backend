@@ -30,7 +30,11 @@
       "started": "Игра началась",
       "yourturn": "Ваш ход",
       "tournament": "Турнир начался",
-      "tournamentOver": "Турнир окончен"
+      "tournamentOver": "Турнир окончен",
+      "slotOpened": "Освободилось место в вызове",
+      "participantLeft": "Игрок покинул вызов",
+      "eventOver": "Событие завершилось",
+      "announcement": "Объявление на сайте"
     }
   },
   "YourMove": "Сейчас ваш ход.",
@@ -54,5 +58,23 @@
   "TournamentEndSubject": "Ваш турнир {{- metaGame}} окончен",
   "TournamentRemoveBody": "Вы были удалены из турнира {{- metaGame}}, на который регистрировались, поскольку неясно, заинтересованы ли вы все еще. Если вы все еще хотите участвовать, пожалуйста, зарегистрируйтесь снова на странице https://play.abstractplay.com/tournaments.",
   "TournamentRemoveBodyVariants": "Вы были удалены из турнира {{- metaGame}}, варианты: {{variants}}, на который регистрировались, поскольку неясно, заинтересованы ли вы все еще. Если вы все еще хотите участвовать, пожалуйста, зарегистрируйтесь снова на странице https://play.abstractplay.com/tournaments.",
-  "TournamentRemoveSubject": "Вы были удалены из турнира"
+  "TournamentRemoveSubject": "Вы были удалены из турнира",
+  "ChallengeParticipantLeftBody": "{{quitter}} покинул квест {{-metaGame}}. Он всё ещё открыт для других игроков.",
+  "DirectChallengeOptOutNote": "Этот пользователь предпочёл не принимать прямые вызовы.",
+  "AnnouncementSubject": "AbstractPlay: объявление на сайте",
+  "ChallengeSlotOpenedChallengerBody": "{{quitter}} покинул ваш вызов по игре {{-metaGame}}. Свободно мест: {{count}}.",
+  "ChallengeSlotOpenedSubject": "AbstractPlay: освободилось место в вызове",
+  "AnnouncementBody": "Опубликовано новое объявление: {{- title}}\n\nПрочитать его на сайте: {{- link}}",
+  "EmailUnsubscribeFooter": "Нажмите здесь, что бы отключить все уведомления по электронной почте; вход не нужен.",
+  "YourMoveBatchedBody_other": "Ваш ход в {{ count }} играх. Перейдите на https://abstractplay.com, чтобы сделать ходы.",
+  "YourMoveBatchedBodyUrgent_other": "Ваш ход в {{ count }} играх. Как минимум в одной игре на таймере осталось меньше 24 часов. Перейдите на https://abstractplay.com, чтобы сделать ходы.",
+  "YourMovePushBody": "Ваш ход в {{- metaGame}} против {{opponentName}} (ход {{moveNumber}}).",
+  "YourMovePushBodyNoOpponent": "Ваш ход в {{- metaGame}} (ход {{moveNumber}}).",
+  "GameOverPushBody": "Ваша игра в {{- metaGame}} завершена.",
+  "TournamentEndIntro": "Турнир {{number}} серии {{- metaGame}} завершён.",
+  "TournamentEndIntroVariants": "Турнир {{number}} серии {{- metaGame}} (варианты правил: {{variants}}) завершён.",
+  "TournamentEndWinner_you": "Вы выиграли турнир!",
+  "TournamentEndWinner_other": "{{winnerName}} выиграл турнир.",
+  "TournamentEndStandingsHeader": "Итоговое положение в вашем дивизионе:",
+  "TournamentEndLink": "Посмотрите игры и результаты: https://play.abstractplay.com/tournament/{{metaGameUid}}/{{tournamentId}}"
 }
