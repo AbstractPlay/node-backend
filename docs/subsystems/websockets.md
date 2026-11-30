@@ -56,6 +56,8 @@ On join, leave, cancel, or ready-up, the arena table handlers broadcast **`arena
 
 Delivery matches **`arena_launch`**: only connections whose `userId` equals `payload.userId`. The front shows a toast (and may reload the lobby) when the user is not already on that table route.
 
+**Lobby presence (vacancy abandon):** clients on `/arena/table/:meta/:id` must include `{ meta, id: tableId }` in **`watchGames`** (or subscribe `games`) so the backend counts an active watcher. When the last watcher leaves for **5 minutes**, the lobby row is abandoned via EventBridge Scheduler; arena list/get RPCs also sweep stale ghosts. See [Realtime Arena](/backend/subsystems/arena/).
+
 ## Presence
 
 Join/leave events from subscribe/disconnect go to `PresenceCoalesceQueue` (2s batching window). [`presenceBroadcaster`](../../api/sockets/presenceBroadcaster.ts) merges the batch, increments `wsMeta` / `presenceSeq`, and broadcasts a **delta** to connections with `wantsPresence !== false`.
