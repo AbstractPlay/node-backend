@@ -217,18 +217,6 @@ provider:
           - ${self:provider.stage}
           - '/botQuery'
     ARENA_SCHEDULER_GROUP: abstractplay-arena-${self:provider.stage}
-    ARENA_FLAG_WORKER_ARN:
-      Fn::GetAtt:
-        - ArenaFlagWorkerLambdaFunction
-        - Arn
-    ARENA_LOBBY_ABANDON_WORKER_ARN:
-      Fn::GetAtt:
-        - ArenaLobbyAbandonWorkerLambdaFunction
-        - Arn
-    ARENA_SCHEDULER_ROLE_ARN:
-      Fn::GetAtt:
-        - ArenaSchedulerExecutionRole
-        - Arn
     PLAY_BASE_URL: https://${self:custom.stageConfig.${self:provider.stage}.siteHost}
     EMAIL_UNSUBSCRIBE_SECRET: ${env:EMAIL_UNSUBSCRIBE_SECRET, file(../apsecrets.yml):email_unsubscribe_secret, ''}
   iam:
@@ -952,6 +940,19 @@ functions:
     description: Abstract Play queries that need authorization.
     logRetentionInDays: 14
     # Per-user write caps: AUTH_WRITE_RATE_LIMITS=0 to disable (fail-open on DDB errors). See lib/rateLimit/authWriteLimits.ts
+    environment:
+      ARENA_FLAG_WORKER_ARN:
+        Fn::GetAtt:
+          - ArenaFlagWorkerLambdaFunction
+          - Arn
+      ARENA_LOBBY_ABANDON_WORKER_ARN:
+        Fn::GetAtt:
+          - ArenaLobbyAbandonWorkerLambdaFunction
+          - Arn
+      ARENA_SCHEDULER_ROLE_ARN:
+        Fn::GetAtt:
+          - ArenaSchedulerExecutionRole
+          - Arn
     events:
       - http:
           path: authQuery
@@ -987,6 +988,15 @@ functions:
     reservedConcurrency: ${self:custom.queryReservedConcurrency.${self:provider.stage}}
     description: Abstract Play queries that does not need authorization.
     logRetentionInDays: 7
+    environment:
+      ARENA_LOBBY_ABANDON_WORKER_ARN:
+        Fn::GetAtt:
+          - ArenaLobbyAbandonWorkerLambdaFunction
+          - Arn
+      ARENA_SCHEDULER_ROLE_ARN:
+        Fn::GetAtt:
+          - ArenaSchedulerExecutionRole
+          - Arn
     events:
       - http:
           path: query
@@ -1089,6 +1099,15 @@ functions:
     handler: api/sockets/disconnectHandler.handler
     timeout: 30
     logRetentionInDays: 7
+    environment:
+      ARENA_LOBBY_ABANDON_WORKER_ARN:
+        Fn::GetAtt:
+          - ArenaLobbyAbandonWorkerLambdaFunction
+          - Arn
+      ARENA_SCHEDULER_ROLE_ARN:
+        Fn::GetAtt:
+          - ArenaSchedulerExecutionRole
+          - Arn
     events:
       - websocket:
           route: $disconnect
@@ -1097,6 +1116,15 @@ functions:
     handler: api/sockets/authHandler.handler
     logRetentionInDays: 7
     timeout: 30
+    environment:
+      ARENA_LOBBY_ABANDON_WORKER_ARN:
+        Fn::GetAtt:
+          - ArenaLobbyAbandonWorkerLambdaFunction
+          - Arn
+      ARENA_SCHEDULER_ROLE_ARN:
+        Fn::GetAtt:
+          - ArenaSchedulerExecutionRole
+          - Arn
     events:
       - websocket:
           route: subscribe
@@ -1105,6 +1133,15 @@ functions:
     handler: api/sockets/watchGamesHandler.handler
     logRetentionInDays: 7
     timeout: 30
+    environment:
+      ARENA_LOBBY_ABANDON_WORKER_ARN:
+        Fn::GetAtt:
+          - ArenaLobbyAbandonWorkerLambdaFunction
+          - Arn
+      ARENA_SCHEDULER_ROLE_ARN:
+        Fn::GetAtt:
+          - ArenaSchedulerExecutionRole
+          - Arn
     events:
       - websocket:
           route: watchGames
