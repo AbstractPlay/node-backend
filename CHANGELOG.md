@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0.0-beta`. CI publishes tarballs as `1.0.0-ci-<GitHub Actions run id>.0` (see `.github/workflows/deploy-dev.js.yml` and `deploy-prod.js.yml`). Prod runs **two** Serverless stacks from this repo — API/WebSocket (`abstract-play`) then scheduled jobs (`abstract-play-backend-crons` under `crons/`). Dated `[1.0.0-ci]` sections are batched **one block per calendar month** (header date is the last update that month); append new bullets under the current month’s section rather than adding a second November/October header. Entries below are grouped by theme; the exact CI build is whichever workflow run last deployed the stage you use.
 
-## [1.0.0-ci] - 2026-11-28
+## [1.0.0-ci] - 2026-11-30
 
 ### Added
 
@@ -21,6 +21,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 - **WebSockets:** `$connect` REQUEST authorizer (`wsAuthorizer`) requires Cognito ID JWT in `?token=`; per-IP connect caps **12 / 80 / 300** per minute/hour/day (`RATELIMIT#ws#ws_connect#*`); front must append token on WebSocket URL (coordinated deploy).
 - **Auth API:** per-user write rate limits on `authQuery` (tiered scopes + global backstop; `RATELIMIT#auth#*`; 429 before handler); disable with `AUTH_WRITE_RATE_LIMITS=0`.
 - **Ops:** CloudWatch metric filter + alarm on sustained **`public_query_rate_limited`** denies (prod; ≥ **30** / 5 minutes → ops SNS).
+- **Arena:** vacant lobby auto-abandon — `open` / `seated` tables with no `watchGames` presence for **5 min** use EventBridge `arenaLobbyAbandonWorker` (reconcile on `watchGames` / subscribe / disconnect); lazy sweep on `list_arena_tables`, `get_arena_table`, `get_my_arena_table`, and stale `ARENAUSER` before `create_arena_table`; `npx tsx scripts/prune-stale-arena-lobby-tables.mjs`.
 
 ### Changed
 

@@ -217,6 +217,18 @@ provider:
           - ${self:provider.stage}
           - '/botQuery'
     ARENA_SCHEDULER_GROUP: abstractplay-arena-${self:provider.stage}
+    ARENA_FLAG_WORKER_ARN:
+      Fn::GetAtt:
+        - ArenaFlagWorkerLambdaFunction
+        - Arn
+    ARENA_LOBBY_ABANDON_WORKER_ARN:
+      Fn::GetAtt:
+        - ArenaLobbyAbandonWorkerLambdaFunction
+        - Arn
+    ARENA_SCHEDULER_ROLE_ARN:
+      Fn::GetAtt:
+        - ArenaSchedulerExecutionRole
+        - Arn
     PLAY_BASE_URL: https://${self:custom.stageConfig.${self:provider.stage}.siteHost}
     EMAIL_UNSUBSCRIBE_SECRET: ${env:EMAIL_UNSUBSCRIBE_SECRET, file(../apsecrets.yml):email_unsubscribe_secret, ''}
   iam:
@@ -781,14 +793,15 @@ resources:
                 Service: scheduler.amazonaws.com
               Action: sts:AssumeRole
         Policies:
-          - PolicyName: InvokeArenaFlagWorker
+          - PolicyName: InvokeArenaWorkers
             PolicyDocument:
               Version: '2012-10-17'
               Statement:
                 - Effect: Allow
                   Action: lambda:InvokeFunction
                   Resource:
-                    Fn::Sub: arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${self:service}-${self:provider.stage}-arenaFlagWorker
+                    - Fn::Sub: arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${self:service}-${self:provider.stage}-arenaFlagWorker
+                    - Fn::Sub: arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${self:service}-${self:provider.stage}-arenaLobbyAbandonWorker
         Tags: ${self:custom.apCostAllocationCfnTags}
 
     ArenaFlagWorkerSchedulePermission:
@@ -796,6 +809,16 @@ resources:
       Properties:
         FunctionName:
           Ref: ArenaFlagWorkerLambdaFunction
+        Action: lambda:InvokeFunction
+        Principal: scheduler.amazonaws.com
+        SourceArn:
+          Fn::Sub: arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/abstractplay-arena-${self:provider.stage}/*
+
+    ArenaLobbyAbandonWorkerSchedulePermission:
+      Type: AWS::Lambda::Permission
+      Properties:
+        FunctionName:
+          Ref: ArenaLobbyAbandonWorkerLambdaFunction
         Action: lambda:InvokeFunction
         Principal: scheduler.amazonaws.com
         SourceArn:
@@ -903,6 +926,14 @@ resources:
           - Arn
       Export:
         Name: ${self:service}-${self:provider.stage}-ArenaFlagWorkerArn
+    ArenaLobbyAbandonWorkerArn:
+      Description: Lambda target for arena lobby vacant WebSocket abandon one-shots
+      Value:
+        Fn::GetAtt:
+          - ArenaLobbyAbandonWorkerLambdaFunction
+          - Arn
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ArenaLobbyAbandonWorkerArn
     ArenaSchedulerRoleArn:
       Description: IAM role passed to EventBridge Scheduler to invoke arenaFlagWorker
       Value:
@@ -921,15 +952,6 @@ functions:
     description: Abstract Play queries that need authorization.
     logRetentionInDays: 14
     # Per-user write caps: AUTH_WRITE_RATE_LIMITS=0 to disable (fail-open on DDB errors). See lib/rateLimit/authWriteLimits.ts
-    environment:
-      ARENA_FLAG_WORKER_ARN:
-        Fn::GetAtt:
-          - ArenaFlagWorkerLambdaFunction
-          - Arn
-      ARENA_SCHEDULER_ROLE_ARN:
-        Fn::GetAtt:
-          - ArenaSchedulerExecutionRole
-          - Arn
     events:
       - http:
           path: authQuery
@@ -1034,6 +1056,13 @@ functions:
   arenaFlagWorker:
     handler: api/arenaFlagWorker.handler
     description: EventBridge Scheduler target for arena clock flags
+    timeout: 30
+    memorySize: 256
+    logRetentionInDays: 30
+
+  arenaLobbyAbandonWorker:
+    handler: api/arenaLobbyAbandonWorker.handler
+    description: EventBridge Scheduler target for vacant arena lobby table abandon
     timeout: 30
     memorySize: 256
     logRetentionInDays: 30

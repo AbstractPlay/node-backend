@@ -21,6 +21,11 @@ import {
   standDownArenaPlayReady,
 } from './arenaLaunchSync.js';
 import type { ArenaTableListItem, ArenaTableRecord } from './table/types.js';
+import {
+  abandonStaleArenaUserLobbySlot,
+  maybeAbandonStaleArenaLobbyTable,
+  sweepStaleArenaLobbyTablesOnList,
+} from './table/lobbyWatchPresence.js';
 
 function tableName(): string {
   const name = process.env.ABSTRACT_PLAY_TABLE;
@@ -88,6 +93,7 @@ export async function handleCreateArenaTable(
   if (!pars.metaGame || !pars.arenaTcId) {
     return formatReturnError('metaGame and arenaTcId are required.');
   }
+  await abandonStaleArenaUserLobbySlot(ddbDocClient, tableName(), userid);
   const result = await createArenaTableRecord(ddbDocClient, tableName(), userid, {
     metaGame: pars.metaGame,
     arenaTcId: pars.arenaTcId,
@@ -155,6 +161,7 @@ export async function handleGetMyArenaTable(userid: string) {
   if (tableId === undefined) {
     return jsonOk({ table: null });
   }
+  await maybeAbandonStaleArenaLobbyTable(ddbDocClient, tableName(), tableId);
   const table = await getArenaTable(ddbDocClient, tableName(), tableId);
   if (table === undefined) {
     return jsonOk({ table: null });
@@ -166,6 +173,7 @@ export async function handleGetArenaTable(userid: string, pars: { tableId?: stri
   if (!pars.tableId) {
     return formatReturnError('tableId is required.');
   }
+  await maybeAbandonStaleArenaLobbyTable(ddbDocClient, tableName(), pars.tableId);
   const table = await getArenaTable(ddbDocClient, tableName(), pars.tableId);
   if (table === undefined) {
     return formatReturnError('Arena table not found.');
@@ -297,9 +305,15 @@ export async function listArenaTablesPublic(pars: { metaGame?: string; limit?: n
     metaGame: pars.metaGame,
     limit: pars.limit,
   });
+  const abandonedIds = await sweepStaleArenaLobbyTablesOnList(
+    ddbDocClient,
+    tableName(),
+    tables,
+  );
+  const visible = tables.filter((t) => !abandonedIds.has(t.tableId));
   return {
     statusCode: 200,
-    body: JSON.stringify({ tables }),
+    body: JSON.stringify({ tables: visible }),
     headers,
   };
 }
