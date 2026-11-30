@@ -44,6 +44,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Fixed
 
+- **Deploy:** arena lobby abandon worker env vars scoped to `authQuery`, `query`, and WebSocket `subscribe` / `watchGames` / `disconnect` only (not global `provider.environment`) so CloudFormation deploy avoids a circular dependency.
 - **Public API:** `games` (`type=current`) lists active games from `GAME` row summaries (`numMoves`, `variants`, etc.) without loading or parsing full `state`; fixes empty hub current lists when a metaGame has large in-progress stacks (e.g. long Churn correspondence). Ladder activity BatchGets and ladder reconcile use the same summary projection; player watch/highlight/representative loads `state` only when summary fields are incomplete. Summary projection includes `pk`/`sk` so legacy rows missing `numMoves` can backfill `state` via BatchGet without key errors.
 - **Feedback:** `feedback_mine` with `kind` queries `USER#` rows by `POST#{kind}#` / `VOTED#{kind}#` / `WATCH#{kind}#` prefix instead of paging mixed kinds and filtering in memory (empty bug list when many feature/wishlist submissions sort above bugs).
 - **Ops:** Prod WAF deploy IAM — `AbstractPlay-WAFHandling` managed policy on `serverless-GitHub-actions` (not CloudFormation; CI cannot `iam:PutUserPolicy`). Removed `GitHubActionsWafDeployPolicy` from API stack after prod deploy failure run 44604408924.
