@@ -3,6 +3,7 @@ import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { createArenaGame } from '../createArenaGame.js';
 import { broadcastArenaLaunch } from '../arenaSyncStart.js';
 import { broadcastArenaTableActivity } from '../arenaTableActivityWs.js';
+import { reconcileArenaLobbyWatchPresence } from './lobbyWatchPresence.js';
 import { getArenaTimeControl } from '../timeControls.js';
 import {
   createArenaTableCommentsRow,
@@ -115,6 +116,12 @@ export async function createArenaTableRecord(
     await createArenaTableCommentsRow(client, tableName, tableId);
     await putArenaTable(client, tableName, table);
     await syncArenaIndexOnTableWrite(client, tableName, null, table);
+    await reconcileArenaLobbyWatchPresence(
+      client,
+      tableName,
+      table.metaGame,
+      table.tableId,
+    ).catch(() => undefined);
   } catch (err) {
     await deleteArenaUserSlot(client, tableName, hostId).catch(() => undefined);
     const msg = err instanceof Error ? err.message : String(err);

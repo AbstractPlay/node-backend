@@ -4,6 +4,7 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { getConnection, deleteConnection } from '../../lib/wsConnectionStore.js';
 import { enqueuePresenceEvent } from '../../lib/wsPresence.js';
 import { standDownArenaPlayReadyForUser } from '../../lib/arena/arenaLaunchSync.js';
+import { scheduleArenaLobbyReconcileOnDisconnect } from '../../lib/arena/table/lobbyWatchPresenceWs.js';
 
 const REGION = 'us-east-1';
 const clnt = new DynamoDBClient({ region: REGION });
@@ -24,6 +25,8 @@ export const handler = async (event: WebSocketDisconnectEvent) => {
 
   try {
     const conn = await getConnection(connectionId);
+
+    scheduleArenaLobbyReconcileOnDisconnect(conn);
 
     await deleteConnection(connectionId);
 

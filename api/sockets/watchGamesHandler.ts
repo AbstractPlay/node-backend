@@ -8,6 +8,7 @@ import {
   getConnection,
   watchingGamesFromRefs,
 } from "../../lib/wsConnectionStore.js";
+import { scheduleArenaLobbyReconcileForWatchChange } from "../../lib/arena/table/lobbyWatchPresenceWs.js";
 
 type WebSocketRequestContext = APIGatewayProxyEventV2["requestContext"] & {
   connectionId: string;
@@ -59,6 +60,8 @@ export const handler = async (event: WebSocketEvent) => {
       ExpressionAttributeValues: values,
     })
   );
+
+  scheduleArenaLobbyReconcileForWatchChange(existing, watchingGames);
 
   return { statusCode: 200 };
 };

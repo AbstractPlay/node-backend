@@ -6,6 +6,8 @@ import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { connectionTtl, watchingGamesFromRefs } from '../../lib/wsConnectionStore.js';
 import { enqueuePresenceEvent, sendPresenceSnapshot } from '../../lib/wsPresence.js';
 import { touchUserLastSeen } from '../../lib/touchUserLastSeen.js';
+import { scheduleArenaLobbyReconcileFromGameRefs } from '../../lib/arena/table/lobbyWatchPresenceWs.js';
+import { getConnection } from '../../lib/wsConnectionStore.js';
 
 type WebSocketRequestContext = APIGatewayProxyEventV2["requestContext"] & {
   connectionId: string;
@@ -71,6 +73,8 @@ export const handler = async (event: WebSocketEvent) => {
       item.watchingGames = watchingGames;
     }
 
+    const existingConn = await getConnection(connectionId);
+
     await ddbDocClient.send(
       new PutCommand({
         TableName: process.env.ABSTRACT_PLAY_TABLE!,
@@ -79,6 +83,8 @@ export const handler = async (event: WebSocketEvent) => {
     );
 
     await sendPresenceSnapshot(endpoint, connectionId);
+
+    scheduleArenaLobbyReconcileFromGameRefs(existingConn, games);
 
     await touchUserLastSeen(
       ddbDocClient,

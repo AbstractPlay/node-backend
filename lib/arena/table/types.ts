@@ -25,6 +25,10 @@ export type ArenaTableRecord = {
   createdAt: number;
   updatedAt: number;
   gameStartedAt?: number;
+  /** Set when no connection watches meta#tableId; cleared when a watcher returns. */
+  lobbyVacantSince?: number;
+  /** Bumped when vacancy restarts; invalidates in-flight scheduler abandon payloads. */
+  lobbyVacantGeneration?: number;
 };
 
 export type ArenaTableListItem = {
