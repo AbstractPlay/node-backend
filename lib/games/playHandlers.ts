@@ -80,6 +80,7 @@ import {
 import { enqueueBotOutbound, getToMovePlayerIds, loadGameRecord } from '../botOutbound.js';
 import { notifyRegisteredBotsTurn } from '../bots/notifyTurn.js';
 import { realPingBot } from '../bots/realPingBot.js';
+import { logSubmitMoveTiming, publishSubmitMoveMetrics } from './submitMoveMetrics.js';
 import { getPlayers } from '../players/getPlayers.js';
 import { timeloss } from './timeloss.js';
 import { sendUserPushIfEnabled } from '../push/sendUserPush.js';
@@ -345,6 +346,8 @@ export async function submitMove(userid: string, pars: {
     return formatReturnError("cbit must be 0");
   }
 
+  const moveReceivedAt = Date.now();
+
   // Build parallel fetch promises
   const gamePromise = sendCommandWithRetry<GetCommandOutput>(
     new GetCommand({
@@ -410,6 +413,7 @@ export async function submitMove(userid: string, pars: {
     );
   }
   try {
+    const gameLoadedAt = Date.now();
     const game = hydrateGameState(data.Item as FullGame);
     if (isArenaGame(game)) {
       return formatReturnError(
@@ -504,6 +508,8 @@ export async function submitMove(userid: string, pars: {
       logGetItemError(error);
       return formatReturnError(`Unable to apply move ${pars.move}`, error);
     }
+
+    const engineDoneAt = Date.now();
 
     const player = game.players.find(p => p.id === userid);
     if (!player) {
@@ -689,11 +695,40 @@ export async function submitMove(userid: string, pars: {
     ));
     console.log("Scheduled emails");
 
-    await realPingBot(game.metaGame, game.id, game);
     await Promise.all(list);
+    const persistDoneAt = Date.now();
+    await realPingBot(game.metaGame, game.id, game);
+    const botNotifyDoneAt = Date.now();
 
     // broadcasting that state has updated
     await wsBroadcast("game", { "meta": pars.metaGame, "id": pars.id }, [userid]);
+    const wsDoneAt = Date.now();
+
+    const processingMs = wsDoneAt - moveReceivedAt;
+    logSubmitMoveTiming({
+      metaGame: pars.metaGame,
+      gameId: pars.id,
+      userId: userid,
+      moveReceivedAt,
+      gameLoadedAt,
+      engineDoneAt,
+      persistDoneAt,
+      botNotifyDoneAt,
+      wsDoneAt,
+      processingMs,
+      loadMs: gameLoadedAt - moveReceivedAt,
+      engineMs: engineDoneAt - gameLoadedAt,
+      persistMs: persistDoneAt - engineDoneAt,
+      botMs: botNotifyDoneAt - persistDoneAt,
+      wsMs: wsDoneAt - botNotifyDoneAt,
+      explorationBytes: explorationPayloadBytes(pars.exploration),
+      gameEnded: game.gameEnded !== undefined,
+      numMoves: game.numMoves,
+    });
+    await publishSubmitMoveMetrics({
+      processingMs,
+      gameEnded: game.gameEnded !== undefined,
+    });
 
     // TODO: Rehydrate state, run it through the stripper, and then replace with the new, stripped state
     if (game.gameEnded === undefined) {

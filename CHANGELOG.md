@@ -9,8 +9,13 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ## [1.0.0-ci] - 2026-12-03
 
+### Added
+
+- **Games:** Correspondence **`submit_move`** observability — structured **`submitMoveTiming`** logs, CloudWatch metric **`SubmitMoveProcessingMs`** (`AbstractPlay/Correspondence`), and ops dashboard **`abstractplay-submit-move-<stage>`**.
+
 ### Changed
 
+- **Games:** `submit_move` flushes DynamoDB side effects (`Promise.all`) before **`realPingBot`** so bot turn enqueue does not block persistence.
 - **Ops:** Prod CloudWatch rate-limit alarm targets **`auth_query_rate_limited`** on `authQuery` (≥ **5** / 5 minutes → ops SNS) for authenticated gameplay throttles; removed **`public_query_rate_limited`** alarm (`user_names` scrapes stay rate-limited but no longer page ops).
 
 ## [1.0.0-ci] - 2026-11-30
