@@ -353,7 +353,7 @@ resources:
       Fn::And:
         - Condition: OpsAlertsEnabled
         - Condition: IsProdStage
-    PublicReadRateLimitOpsAlertsEnabled:
+    AuthWriteRateLimitOpsAlertsEnabled:
       Fn::And:
         - Condition: OpsAlertsEnabled
         - Condition: IsProdStage
@@ -663,32 +663,32 @@ resources:
         OKActions:
           - !Ref OpsAlertsTopic
 
-    PublicQueryRateLimitedMetricFilter:
+    AuthQueryRateLimitedMetricFilter:
       Type: AWS::Logs::MetricFilter
-      Condition: PublicReadRateLimitOpsAlertsEnabled
+      Condition: AuthWriteRateLimitOpsAlertsEnabled
       Properties:
-        LogGroupName: /aws/lambda/${self:service}-${self:provider.stage}-query
-        FilterPattern: '{ $.evt = "public_query_rate_limited" }'
+        LogGroupName: /aws/lambda/${self:service}-${self:provider.stage}-authQuery
+        FilterPattern: '{ $.evt = "auth_query_rate_limited" }'
         MetricTransformations:
-          - MetricName: PublicQueryRateLimited
+          - MetricName: AuthQueryRateLimited
             MetricNamespace: AbstractPlay/RateLimits
             MetricValue: '1'
             DefaultValue: 0
 
-    PublicQueryRateLimitedAlarm:
+    AuthQueryRateLimitedAlarm:
       Type: AWS::CloudWatch::Alarm
-      Condition: PublicReadRateLimitOpsAlertsEnabled
+      Condition: AuthWriteRateLimitOpsAlertsEnabled
       Properties:
-        AlarmName: abstractplay-public-query-rate-limited-${self:provider.stage}
+        AlarmName: abstractplay-auth-query-rate-limited-${self:provider.stage}
         AlarmDescription: >-
-          Sustained public read rate-limit denies (429 before handlers).
-          Empirical prod Nov 2026: max 13 per 5m (deploy check); tune threshold after soak.
+          Authenticated write rate-limit denies (429 on authQuery before handlers) — gameplay impact.
+          Prod soak Dec 2026: well under 5 per 5m except single-user bursts; tune after arena load.
         Namespace: AbstractPlay/RateLimits
-        MetricName: PublicQueryRateLimited
+        MetricName: AuthQueryRateLimited
         Statistic: Sum
         Period: 300
         EvaluationPeriods: 1
-        Threshold: 30
+        Threshold: 5
         ComparisonOperator: GreaterThanOrEqualToThreshold
         TreatMissingData: notBreaching
         AlarmActions:
