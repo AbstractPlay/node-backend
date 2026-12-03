@@ -73,6 +73,15 @@ For teaching games, before the human `engine.move()` in [`applyMove`](../../lib/
 
 Users can save unlimited playground positions. Each save is stored as `pk: PLAYGROUND#<userid>`, `sk: <uuid>` with `name`, `metaGame`, `date`, and `body` (JSON; auto-compressed when large). Queries: `list_playground_saves`, `get_playground_save`, `create_playground_save`, `save_playground_save`, `delete_playground_save`.
 
+## Observability (`submit_move`)
+
+Each successful correspondence move emits a JSON log line **`submitMoveTiming`** (phase timestamps: load, engine, persist, bot notify, WebSocket) and a CloudWatch metric **`SubmitMoveProcessingMs`** (namespace **`AbstractPlay/Correspondence`**, dimensions `stage`, `ended`).
+
+1. CloudWatch ? dashboard **`abstractplay-submit-move-<stage>`** — p50/p90/p99 by in-progress vs game-over.
+2. Logs Insights on `/aws/lambda/abstract-play-<stage>-authQuery`: `filter @message like /submitMoveTiming/` — breakdown fields `loadMs`, `persistMs`, `botMs`, `explorationBytes`.
+
+Arena live moves use **`arenaMoveTiming`** / **`AbstractPlay/Arena`** instead ([Realtime Arena](/backend/subsystems/arena/)).
+
 ## Record types
 
 - [Database schema](/backend/database-schema/) — `GAME`, `GAMECOMMENTS`, `NOTE`, `COMPLETEDGAMES*`, `PLAYGROUND`
