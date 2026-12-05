@@ -3,10 +3,11 @@
  * Create or update the CloudWatch dashboard for correspondence submit_move metrics.
  * Not managed by Serverless deploy (CI user lacks cloudwatch:PutDashboard).
  *
- * Usage:
+ * Usage (prod ops dashboard only; do not deploy to dev):
  *   npm run apply-submit-move-dashboard -- --stage prod
- *   npm run apply-submit-move-dashboard -- --stage dev --dry-run
+ *   npm run apply-submit-move-dashboard -- --stage prod --dry-run
  */
+import { fileURLToPath } from 'node:url';
 import { CloudWatchClient, PutDashboardCommand } from '@aws-sdk/client-cloudwatch';
 
 const STAGE_PROFILE = {
@@ -157,7 +158,7 @@ async function main() {
   console.log('apply-submit-move-dashboard ok', { dashboardName, profile: args.profile, region: REGION });
 }
 
-const isMain = import.meta.url === new URL(process.argv[1], 'file:').href;
+const isMain = process.argv[1] === fileURLToPath(import.meta.url);
 if (isMain) {
   main().catch((err) => {
     console.error(err);

@@ -77,7 +77,7 @@ Users can save unlimited playground positions. Each save is stored as `pk: PLAYG
 
 Each successful correspondence move emits a JSON log line **`submitMoveTiming`** (phase timestamps: load, engine, persist, bot notify, WebSocket) and a CloudWatch metric **`SubmitMoveProcessingMs`** (namespace **`AbstractPlay/Correspondence`**, dimensions `stage`, `ended`).
 
-1. Dashboard **`abstractplay-submit-move-<stage>`** — `npm run apply-submit-move-dashboard -- --stage dev|prod` after deploy (not in Serverless stack; needs `cloudwatch:PutDashboard`).
+1. Dashboard **`abstractplay-submit-move-prod`** — `npm run apply-submit-move-dashboard -- --stage prod` after deploy (prod only; not in Serverless stack; needs `cloudwatch:PutDashboard`).
 2. Logs Insights on `/aws/lambda/abstract-play-<stage>-authQuery`: `filter @message like /submitMoveTiming/` — breakdown fields `loadMs`, `persistMs`, `botMs`, `explorationBytes`.
 
 Arena live moves use **`arenaMoveTiming`** / **`AbstractPlay/Arena`** instead ([Realtime Arena](/backend/subsystems/arena/)).
