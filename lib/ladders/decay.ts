@@ -8,6 +8,7 @@ import type { VacationUserFields } from '../vacation/types.js';
 import { createNotification } from '../notifications.js';
 import { queryAllItems } from './dynamoPages.js';
 import type { LadderPlayerRecord, LadderRecord } from './types.js';
+import { effectiveLadderTuning } from './tuning.js';
 
 export function utcDayStartMs(now: number): number {
   const d = new Date(now);
@@ -81,7 +82,8 @@ function isDecayCandidate(
   if ((player.activeLadderGameCount ?? 0) > 0) {
     return { ok: false, reason: 'skippedHasActiveGames' };
   }
-  const idleMs = ladder.tuning.decayAfterDaysNoActiveLadderGames * 86_400_000;
+  const tuning = effectiveLadderTuning();
+  const idleMs = tuning.decayAfterDaysNoActiveLadderGames * 86_400_000;
   if (now - player.lastLadderActivityAt < idleMs) {
     return { ok: false, reason: 'skippedNotIdle' };
   }
@@ -166,7 +168,7 @@ export async function runLadderDecayPass(
     pendingDecay.push({
       player,
       ladder,
-      after: computeDecayPoints(player.points, ladder.tuning.decayRatePerDay),
+      after: computeDecayPoints(player.points, effectiveLadderTuning().decayRatePerDay),
     });
   }
 

@@ -15,10 +15,10 @@ export type LadderDeltaTuning = {
   lossFraction: number;
 };
 
-/** Phase 0 calibration (ION export 01792886420032-6a70eaf7, Oct 2025). */
+/** Platform defaults (Phase 0 ION Oct 2025; B/K/decay tightened Dec 2026 from prod activity review). */
 export const DEFAULT_LADDER_DELTA_TUNING: LadderDeltaTuning = {
-  B: 12,
-  K: 0.0006,
+  B: 17,
+  K: 0.001,
   lossFraction: 0.8,
 };
 

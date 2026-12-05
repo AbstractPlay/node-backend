@@ -44,8 +44,6 @@ export async function createLadder(
 
   const ladderId = uuid();
   const now = Date.now();
-  const tuning = { ...DEFAULT_LADDER_TUNING };
-
   const ladder: LadderRecord = {
     pk: 'LADDER',
     sk: ladderId,
@@ -54,12 +52,11 @@ export async function createLadder(
     variants,
     status: 'forming',
     creatorId,
-    minActiveMembers: tuning.minActiveMembers,
+    minActiveMembers: DEFAULT_LADDER_TUNING.minActiveMembers,
     activeMemberCount: 0,
     activeMemberIds: [],
     everActivated: false,
     dateCreated: now,
-    tuning,
   };
 
   const series: LadderSeriesRecord = {

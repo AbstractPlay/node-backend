@@ -74,6 +74,7 @@ import {
   assertUnderLadderConcurrentCap,
 } from '../ladders/eligibility.js';
 import { getLadderPlayer, getLadderRecord } from '../ladders/ladderStore.js';
+import { effectiveLadderTuning } from '../ladders/tuning.js';
 
 type Challenge = {
   metaGame: string;
@@ -1217,7 +1218,7 @@ async function acceptChallenge(userid: string, metaGame: string, challengeId: st
         if (memberErr !== null || spec.row === undefined) {
           throw new Error('Ladder membership required to accept');
         }
-        const capErr = assertUnderLadderConcurrentCap(spec.row, ladder.tuning, spec.which);
+        const capErr = assertUnderLadderConcurrentCap(spec.row, effectiveLadderTuning(), spec.which);
         if (capErr !== null) {
           throw new Error('A player has the maximum number of active ladder games');
         }

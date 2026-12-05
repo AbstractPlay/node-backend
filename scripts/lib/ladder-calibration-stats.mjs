@@ -270,8 +270,8 @@ export function computePhase0Locks(input) {
   const reachPct = reach20 !== null && reach20 !== undefined && reach20 < 0.55 ? 20 : 25;
 
   const delta = input.deltaTuning ?? {
-    B: 12,
-    K: 0.0006,
+    B: 17,
+    K: 0.001,
     lossFraction: 0.8,
   };
 
@@ -283,7 +283,7 @@ export function computePhase0Locks(input) {
     maxConcurrentLadderGames: maxConcurrent,
     rematchCooldownDays,
     decayAfterDaysNoActiveRated2p: decayAfterDays,
-    decayRatePerDay: 0.005,
+    decayRatePerDay: 0.004,
     challengeReachPercent: reachPct,
     B: delta.B,
     K: delta.K,

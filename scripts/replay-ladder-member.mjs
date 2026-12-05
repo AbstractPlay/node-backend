@@ -9,6 +9,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { replayLadderPointsFromGames } from '../lib/ladders/replayMemberPoints.ts';
+import { DEFAULT_LADDER_TUNING } from '../lib/ladders/types.ts';
 
 const ladderId = process.argv[2];
 const userid = process.argv[3];
@@ -122,7 +123,7 @@ async function main() {
     });
   }
 
-  const replayed = replayLadderPointsFromGames(seeds, ladder.tuning, replayGames);
+  const replayed = replayLadderPointsFromGames(seeds, DEFAULT_LADDER_TUNING, replayGames);
   const expected = replayed.get(userid);
   const live = Number(player.points);
 

@@ -264,7 +264,7 @@ Most access patterns use `Query` on `pk` with optional `begins_with` on `sk`. Se
 - **Ladder** � one canonical board per meta + variants series
   - pk: `LADDER`
   - sk: `<ladderId>`
-  - `metaGame`, `variants`, `status` (`forming` | `active` | `suspended`), `activeMemberCount`, `activeMemberIds`, `tuning`, �
+  - `metaGame`, `variants`, `status` (`forming` | `active` | `suspended`), `activeMemberCount`, `activeMemberIds`, … (platform tuning in code; legacy rows may still carry a `tuning` map until stripped)
 
 - **Ladder series registry** � maps tournament-style series key ? `ladderId`
   - pk: `LADDERSERIES`
