@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   computeDecayPoints,
   ladderAcceptsInactivityDecay,
+  memberReceivesLadderDecayNotification,
   utcDayStartMs,
 } from '../../lib/ladders/decay.js';
-import { ladderRecordFixture } from '../fixtures/ladders.js';
+import { ladderPlayerFixture, ladderRecordFixture } from '../fixtures/ladders.js';
 
 describe('ladder decay helpers', () => {
   it('utcDayStartMs returns UTC midnight for the given instant', () => {
@@ -16,6 +17,11 @@ describe('ladder decay helpers', () => {
     expect(ladderAcceptsInactivityDecay(ladderRecordFixture('l1', { status: 'active' }))).toBe(true);
     expect(ladderAcceptsInactivityDecay(ladderRecordFixture('l1', { status: 'forming' }))).toBe(false);
     expect(ladderAcceptsInactivityDecay(ladderRecordFixture('l1', { status: 'suspended' }))).toBe(false);
+  });
+
+  it('memberReceivesLadderDecayNotification is true only for active membership', () => {
+    expect(memberReceivesLadderDecayNotification(ladderPlayerFixture('u1', 'l1'))).toBe(true);
+    expect(memberReceivesLadderDecayNotification(ladderPlayerFixture('u1', 'l1', { membershipStatus: 'left' }))).toBe(false);
   });
 
   it('computeDecayPoints applies daily rate and floors at zero', () => {

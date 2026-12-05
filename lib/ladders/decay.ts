@@ -25,6 +25,13 @@ export function ladderAcceptsInactivityDecay(ladder: Pick<LadderRecord, 'status'
   return ladder.status === 'active';
 }
 
+/** Active members only — left members still decay but are not notified. */
+export function memberReceivesLadderDecayNotification(
+  player: Pick<LadderPlayerRecord, 'membershipStatus'>,
+): boolean {
+  return player.membershipStatus === 'active';
+}
+
 export type LadderDecayRunResult = {
   playersRead: number;
   decayApplied: number;
@@ -34,6 +41,7 @@ export type LadderDecayRunResult = {
   skippedHasActiveGames: number;
   skippedAlreadyDecayedToday: number;
   skippedZeroPoints: number;
+  notificationsSkippedLeftMembership: number;
 };
 
 async function loadAllLadders(
@@ -125,6 +133,7 @@ export async function runLadderDecayPass(
     skippedHasActiveGames: 0,
     skippedAlreadyDecayedToday: 0,
     skippedZeroPoints: 0,
+    notificationsSkippedLeftMembership: 0,
   };
   const dayStart = utcDayStartMs(now);
   const ladders = await loadAllLadders(client, tableName);
@@ -189,6 +198,10 @@ export async function runLadderDecayPass(
       ExpressionAttributeValues: { ':p': after, ':d': now },
     }));
     result.decayApplied += 1;
+    if (!memberReceivesLadderDecayNotification(player)) {
+      result.notificationsSkippedLeftMembership += 1;
+      continue;
+    }
     try {
       await createNotification(client, tableName, player.userid, {
         type: 'ladderDecay',
