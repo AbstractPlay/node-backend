@@ -39,7 +39,7 @@ See [Database schema](/backend/database-schema/) (Ladders section). Main familie
 3. **Play** — `join_ladder_pool`, `new_ladder_challenge` + `respond_ladder_challenge`, or pool pairing creates rated games via `createLadderGame`.
 4. **Settle** — On win/loss/draw end, `runLadderGameEndHook` updates points (draw: no Δ), decrements active counts, writes an **outcome snapshot** on the `LADDERGAME` row, and enqueues `ladderPointsChange` when Δ ≠ 0.
 5. **Activity** — `get_ladder_activity` (public + auth) queries all `LADDERGAME` links for a board, BatchGets live `GAME` rows for unsettled links, and returns last **30 days** of settled snapshots (cap 500). Run `npm run backfill-ladder-game-snapshots` for rows settled before snapshot writes shipped.
-6. **Decay** — Daily `ladder-decay` cron applies inactivity decay and `ladderDecay` notifications on **`active`** ladders only (not `forming` or `suspended`, where matchmaking is closed).
+6. **Decay** — Daily `ladder-decay` cron applies inactivity decay on **`active`** ladders only (not `forming` or `suspended`). `ladderDecay` notifications go to **`active`** members only (`membershipStatus: left` still decays silently).
 
 ## Point deltas
 
@@ -60,7 +60,7 @@ Clients use `watchLadders` (see [WebSockets](/backend/subsystems/websockets/)) f
 | `ladderJoin` / `ladderLeave` | Member joins or leaves (`join_ladder` / `leave_ladder`) |
 | `ladderPointsChange` | Decisive settlement (`applyLadderGameEnd`); prefs `ladderPointsGain` / `ladderPointsLoss` |
 | `ladderChat` | `submit_ladder_comment` |
-| `ladderDecay` | Daily decay cron |
+| `ladderDecay` | Daily decay cron (active membership only; left members decay without notify) |
 
 Details: [Notifications](/backend/subsystems/notifications/).
 
