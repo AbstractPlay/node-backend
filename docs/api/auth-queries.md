@@ -131,6 +131,7 @@ See [Player blocking](/backend/subsystems/player-blocking/).
 |-------|---------|------------|
 | `new_challenge` | Issue direct or standing challenge | `FullChallenge` fields; optional `teachingMode` (2P, non-simultaneous, no bots � forces `rated: false`); optional `startPosition: { state }` (2P direct or standing � forces teaching mode, stores payload on `CHALLENGEPOSITION`, sets `hasStartPosition` on challenge) |
 | `get_challenge_position_preview` | Start position for a pending challenge | `id`, `metaGame` � direct: participants only; open standing: any signed-in user |
+| `open_challenge_counts` | Joinable open-challenge counts for matchmaking UI | `metaGame`; optional `numPlayers`, `variants` — filters blocked issuers; `variantCount` matches seat count + variant combo |
 | `challenge_revoke` | Cancel a challenge | `id`, `metaGame`, `standing`, `comment` |
 | `challenge_response` | Accept or decline | `response`, `id`, `standing`, `metaGame`, `comment` |
 | `start_solo_game` | Start a 1-player solo run (`rated: false`; optional `challengeSeed`, server assigns if omitted) | `metaGame`, optional `variants`, `challengeSeed`, clock fields |

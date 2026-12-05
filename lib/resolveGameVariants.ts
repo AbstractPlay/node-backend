@@ -17,7 +17,7 @@ function variantComboKey(variantUids: readonly string[]): string {
   return [...variantUids].sort().join('|');
 }
 
-function variantsEqual(
+export function variantsEqual(
   a: readonly string[],
   b: readonly string[],
 ): boolean {
