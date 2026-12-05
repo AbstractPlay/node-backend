@@ -9,7 +9,8 @@ import {
   type BuildLadderOutcomeSnapshotInput,
 } from './outcomeSnapshot.js';
 import { ladderGameSk, ladderPlayerSk } from './keys.js';
-import type { LadderGameRecord, LadderTuning } from './types.js';
+import type { LadderGameRecord } from './types.js';
+import { effectiveLadderTuning } from './tuning.js';
 import { enqueueLadderPointsChangeNotifications } from '../notifications.js';
 import { recordLadderPairPlayed } from './pairHistory.js';
 
@@ -61,7 +62,7 @@ export async function applyLadderGameEnd(game: LadderFinishedGame): Promise<void
     console.warn(`applyLadderGameEnd: missing LADDER ${game.ladderId}`);
     return;
   }
-  const tuning: LadderTuning = ladder.tuning;
+  const tuning = effectiveLadderTuning();
   const ladderMembers = await queryLadderPlayers(game.ladderId);
 
   const p0 = game.players[0]!.id;

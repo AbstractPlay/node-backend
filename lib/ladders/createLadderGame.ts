@@ -17,6 +17,7 @@ import { enqueueGameStartNotifications } from '../notifications.js';
 import { getLadderRecord } from './ladderStore.js';
 import { ladderGameSk, ladderPlayerSk, ladderSeriesSk } from './keys.js';
 import { ladderPairOpenGameIncrementTransactItem } from './pairHistory.js';
+import { effectiveLadderTuning } from './tuning.js';
 export type CreateLadderGameParams = {
   client: DynamoDBDocumentClient;
   tableName: string;
@@ -40,8 +41,7 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
   if (ladder === undefined) {
     throw new Error(`Unknown ladder ${ladderId}`);
   }
-  const tuning = ladder.tuning;
-  const maxGames = tuning.maxConcurrentLadderGames;
+  const maxGames = effectiveLadderTuning().maxConcurrentLadderGames;
   const metaGame = ladder.metaGame;
   const variants = ladder.variants;
   const clockStart = AUTOMATED_TOURNAMENT_CLOCK_MAX;

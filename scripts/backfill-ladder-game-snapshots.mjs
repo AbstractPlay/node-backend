@@ -18,6 +18,7 @@ import { computeLadderPointDeltas } from '../lib/ladders/delta.js';
 import { computePaceMultiplier } from '../lib/ladders/paceMultiplier.js';
 import { ladderGameSk } from '../lib/ladders/keys.js';
 import { replayLadderPointsFromGames } from '../lib/ladders/replayMemberPoints.js';
+import { DEFAULT_LADDER_TUNING } from '../lib/ladders/types.ts';
 
 function tableNameForStage(stage) {
   if (stage === 'prod') {
@@ -147,7 +148,7 @@ async function main() {
     if (!ladder) {
       continue;
     }
-    const tuning = ladder.tuning;
+    const tuning = DEFAULT_LADDER_TUNING;
     const metaGame = ladder.metaGame;
     const members = await queryAll(client, tableName, 'LADDERPLAYER', `${ladderId}#`);
     const ladderPlayerRecords = members.map((row) => ({

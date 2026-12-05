@@ -15,6 +15,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Changed
 
+- **Ladders:** Platform tuning **`B` 17**, **`K` 0.001**, inactivity decay after **45** idle days at **0.4%/day** (`lossFraction` 0.8 unchanged) — read from `effectiveLadderTuning()` in code (not stored per `LADDER` row). Ops: `npm run strip-ladder-tuning` removes legacy row `tuning` maps.
 - **Games:** `submit_move` flushes DynamoDB side effects (`Promise.all`) before **`realPingBot`** so bot turn enqueue does not block persistence.
 - **Ops:** Prod CloudWatch rate-limit alarm targets **`auth_query_rate_limited`** on `authQuery` (≥ **5** / 5 minutes → ops SNS) for authenticated gameplay throttles; removed **`public_query_rate_limited`** alarm (`user_names` scrapes stay rate-limited but no longer page ops).
 

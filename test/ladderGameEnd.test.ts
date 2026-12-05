@@ -6,7 +6,8 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { computeLadderPointDeltas, DEFAULT_LADDER_DELTA_TUNING } from '../lib/ladders/delta.js';
+import { computeLadderPointDeltas } from '../lib/ladders/delta.js';
+import { DEFAULT_LADDER_TUNING } from '../lib/ladders/types.js';
 import { ladderGameSk, ladderPlayerSk } from '../lib/ladders/keys.js';
 import { ladderPlayerFixture, ladderRecordFixture } from './fixtures/ladders.js';
 
@@ -144,7 +145,7 @@ describe('applyLadderGameEnd integration (mocked DDB)', () => {
       [U2]: { points: 1050, activeLadderGameCount: 1 },
     };
     const { getTransactCalls } = installDdbRouter(players);
-    const tuning = { ...DEFAULT_LADDER_DELTA_TUNING, ...ladderRecordFixture(LADDER_ID).tuning };
+    const tuning = DEFAULT_LADDER_TUNING;
     const pace = 1;
     const expected = computeLadderPointDeltas(1000, 1050, pace, tuning);
 

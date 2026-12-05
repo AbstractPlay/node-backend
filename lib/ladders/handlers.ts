@@ -21,6 +21,7 @@ import {
 import { isPointsWithinReach, challengeReachBounds } from './reach.js';
 import { ddbDocClient } from '../ddb.js';
 import { getLadderActivityData } from './activity.js';
+import { effectiveLadderTuning } from './tuning.js';
 
 function jsonOk(body: unknown): LambdaHttpResponse {
   return {
@@ -115,7 +116,7 @@ export async function handleGetLadder(
     : undefined;
   let matchmaking: Record<string, unknown> = {};
   if (viewerRow !== undefined && viewerRow.membershipStatus === 'active') {
-    const reach = challengeReachBounds(viewerRow.points, ladder.tuning.challengeReachPercent);
+    const reach = challengeReachBounds(viewerRow.points, effectiveLadderTuning().challengeReachPercent);
     const inReachOpponentCount = await countEligibleOpponents(
       ddbDocClient,
       tableName,
@@ -157,7 +158,7 @@ export async function handleGetLadder(
       withinReach: isPointsWithinReach(
         viewerRow.points,
         row.points,
-        ladder.tuning.challengeReachPercent,
+        effectiveLadderTuning().challengeReachPercent,
       ),
     };
   });

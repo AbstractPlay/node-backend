@@ -16,6 +16,7 @@ import { createLadderGame, dequeueLadderPool } from './createLadderGame.js';
 import { getLadderPlayer, getLadderRecord, queryLadderPlayers } from './ladderStore.js';
 import { rankLadderMembers } from './rank.js';
 import type { LadderPlayerRecord } from './types.js';
+import { effectiveLadderTuning } from './tuning.js';
 
 export type PoolJoinResult =
   | { ok: true; queued: true }
@@ -150,7 +151,7 @@ export async function joinLadderPool(
   if (memberErr !== null || caller === undefined) {
     return { ok: false, message: 'You are not an active member of this ladder' };
   }
-  const capErr = assertUnderLadderConcurrentCap(caller, ladder.tuning, 'caller');
+  const capErr = assertUnderLadderConcurrentCap(caller, effectiveLadderTuning(), 'caller');
   if (capErr !== null) {
     return { ok: false, message: 'You have the maximum number of active ladder games' };
   }

@@ -81,7 +81,7 @@ describe('ladder-calibration-stats', () => {
     });
     assert.equal(locks.pilotLadderSeries[0], 'amazons');
     assert.equal(locks.rematchCooldownDays, 7);
-    assert.equal(locks.B, 12);
+    assert.equal(locks.B, 17);
     assert.equal(locks.lossFraction, 0.8);
   });
 });
