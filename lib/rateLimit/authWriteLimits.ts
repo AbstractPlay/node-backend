@@ -44,6 +44,7 @@ export const AUTH_READ_EXEMPT_QUERIES = [
   'get_playground_save',
   'standing_challenges',
   'all_standing_challenges',
+  'open_challenge_counts',
   'feedback_get',
   'feedback_tag_vocab',
   'feedback_mine',
