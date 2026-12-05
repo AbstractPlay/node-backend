@@ -10,6 +10,7 @@ import { getLadderPoolStatus } from './pool.js';
 import { rankLadderMembers } from './rank.js';
 import { ladderByUserPk } from './keys.js';
 import type { LadderPlayerRecord, LadderRecord } from './types.js';
+import { effectiveLadderTuning } from './tuning.js';
 
 export type DashboardLadderMembership = {
   ladderId: string;
@@ -112,7 +113,7 @@ async function computePoolJoinEligible(
   if (assertLadderMatchmakingOpen(ladder) !== null) {
     return false;
   }
-  if (assertUnderLadderConcurrentCap(player, ladder.tuning, 'caller') !== null) {
+  if (assertUnderLadderConcurrentCap(player, effectiveLadderTuning(), 'caller') !== null) {
     return false;
   }
   if (await assertNotOnVacation(client, tableName, userId, now, 'caller') !== null) {

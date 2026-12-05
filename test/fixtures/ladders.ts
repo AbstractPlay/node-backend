@@ -1,4 +1,3 @@
-import { DEFAULT_LADDER_TUNING } from '../../lib/ladders/types.js';
 import type { LadderPlayerRecord, LadderRecord } from '../../lib/ladders/types.js';
 
 export function ladderPlayerFixture(
@@ -41,7 +40,6 @@ export function ladderRecordFixture(
     activeMemberIds: ['u0', 'u1', 'u2', 'u3'],
     everActivated: true,
     dateCreated: 1,
-    tuning: DEFAULT_LADDER_TUNING,
     ...overrides,
   };
 }

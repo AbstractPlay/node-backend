@@ -7,7 +7,7 @@ export type LadderMembershipStatus = 'active' | 'left';
 
 export type StartingPointsSource = 'rating_low' | 'initial_points_default';
 
-/** Defaults copied onto each `LADDER` row at creation (Phase 0 locks). */
+/** Platform ladder knobs in code (`effectiveLadderTuning()`). */
 export type LadderTuning = LadderDeltaTuning & {
   paceThresholdHours: number;
   paceMultiplierMax: number;
@@ -26,8 +26,8 @@ export const DEFAULT_LADDER_TUNING: LadderTuning = {
   paceMultiplierMax: 1.15,
   maxConcurrentLadderGames: 7,
   rematchCooldownDays: 3,
-  decayAfterDaysNoActiveLadderGames: 30,
-  decayRatePerDay: 0.005,
+  decayAfterDaysNoActiveLadderGames: 45,
+  decayRatePerDay: 0.004,
   challengeReachPercent: 20,
   minActiveMembers: 4,
   initialPointsDefault: 500,
@@ -46,7 +46,6 @@ export type LadderRecord = {
   activeMemberIds: string[];
   everActivated: boolean;
   dateCreated: number;
-  tuning: LadderTuning;
 };
 
 export type LadderSeriesRecord = {

@@ -21,7 +21,7 @@ See [Database schema](/backend/database-schema/) (Ladders section). Main familie
 
 | pk | Purpose |
 |----|---------|
-| `LADDER` | Board definition, `status`, `tuning`, member counts |
+| `LADDER` | Board definition, `status`, member counts (tuning lives in code, not on the row) |
 | `LADDERSERIES` | Series key → `ladderId` |
 | `LADDERPLAYER` | Member points, caps, decay timestamps |
 | `LADDERBYUSER#<userid>` | Dashboard index of active memberships |
@@ -43,7 +43,22 @@ See [Database schema](/backend/database-schema/) (Ladders section). Main familie
 
 ## Point deltas
 
-Constants and formulas live in `lib/ladders/delta.ts` and per-ladder `tuning` on the `LADDER` row (copied at creation). Pace multiplier uses game duration and move count (`paceMultiplier.ts`).
+Constants and formulas live in `lib/ladders/delta.ts` and `DEFAULT_LADDER_TUNING` / `effectiveLadderTuning()` in `lib/ladders/types.ts` and `tuning.ts` (platform-wide; deploy updates all ladders). Pace multiplier uses game duration and move count (`paceMultiplier.ts`). Settled `LADDERGAME` rows store outcome snapshots (`winnerGain`, `loserLoss`, …) for audit — not per-ladder tuning copies.
+
+| Tuning field | Platform default | Role |
+|--------------|------------------|------|
+| `B` | 17 | Baseline win Δ at even points (`M_pace = 1`) |
+| `K` | 0.001 | Skill-gap multiplier on upsets / favorites |
+| `lossFraction` | 0.8 | Loser loses this fraction of winner gain |
+| `paceThresholdHours` | 12 | Pace qualification threshold |
+| `paceMultiplierMax` | 1.15 | Cap on pace bonus |
+| `decayAfterDaysNoActiveLadderGames` | 45 | Idle days before inactivity decay |
+| `decayRatePerDay` | 0.004 | Daily multiplicative decay (0.4%/day) |
+| `challengeReachPercent` | 20 | Direct challenge pairing band |
+| `rematchCooldownDays` | 3 | Same-opponent rated ladder cooldown |
+| `maxConcurrentLadderGames` | 7 | Open ladder games per member per board |
+
+Formula (decisive games): Δ_win = `B` × max(0.2, 1 + `K` × (loserPoints − winnerPoints)) × `M_pace`; loser −=`lossFraction` × Δ_win. Draws: no Δ.
 
 ## Auth queries
 
@@ -87,6 +102,7 @@ Set `ABSTRACT_PLAY_TABLE` (or use `--stage` where supported). Prefer `scripts/` 
 | `npm run backfill-ladder-by-user -- --stage dev [--live]` | Rebuild `LADDERBYUSER#` from active `LADDERPLAYER` rows |
 | `npm run backfill-ladder-join-seeds -- --stage dev` (`--dry-run` / `--live`, optional `--ladderId`) | Fix join `startingPoints` / Glicko seed snapshot from `_summary-ratings` (meta UID game keys) |
 | `npm run replay-ladder-member -- <ladderId> <userid>` | Replay Δ from `startingPoints` + settled games; exit 2 on mismatch (decay excluded) |
+| `npm run strip-ladder-tuning -- --stage prod [--live]` | Remove legacy `tuning` attribute from `LADDER` rows (one-time after code-only migration) |
 | `npx tsx scripts/audit-ladder-snapshot.ts <ladderId>` | Read-only health snapshot (members, pool, drift) |
 
 Daily reconcile JSON: private ops S3 `ladders/reconcile/daily/YYYY-MM-DD.json` and `latest.json`. Alert on non-zero `driftCorrections` or `overCapIncidents` (`LadderActiveCountDrift` / `LadderActiveCountOverCap` metrics from the cron).

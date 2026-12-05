@@ -8,6 +8,7 @@ import {
 } from '../tournaments/clock.js';
 import { ddbDocClient } from '../ddb.js';
 import { dequeueLadderPool } from './createLadderGame.js';
+import { effectiveLadderTuning } from './tuning.js';
 import {
   assertActiveLadderMember,
   assertLadderMatchmakingOpen,
@@ -49,7 +50,7 @@ export async function issueLadderChallenge(
   if (memberErr !== null || caller === undefined) {
     return errorResponse(eligibilityMessage(memberErr ?? 'not_active_member'));
   }
-  const capErr = assertUnderLadderConcurrentCap(caller, ladder.tuning, 'caller');
+  const capErr = assertUnderLadderConcurrentCap(caller, effectiveLadderTuning(), 'caller');
   if (capErr !== null) {
     return errorResponse(eligibilityMessage(capErr));
   }
