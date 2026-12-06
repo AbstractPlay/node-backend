@@ -97,7 +97,7 @@ User records hold sets: `challenges_issued`, `challenges_received`, `challenges_
 | `challenge_revoke` | yes | Cancel |
 | `standing_challenges` | public / yes | List open challenges for one metaGame |
 | `all_standing_challenges` | public / yes | List all open standing challenges site-wide |
-| `open_challenge_counts` | yes | Joinable counts for one metaGame (and optional `numPlayers` + `variants`); filters blocked issuers |
+| `open_challenge_counts` | yes | Joinable counts for one metaGame (and optional `numPlayers` + `variants`); excludes requester’s own listings; filters blocked issuers |
 | `challenge_details` | public | Single challenge |
 
 ## Related

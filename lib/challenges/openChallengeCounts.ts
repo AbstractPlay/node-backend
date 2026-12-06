@@ -30,6 +30,8 @@ export function isJoinableOpenChallenge(challenge: OpenChallengeCountRow): boole
 
 export type ComputeOpenChallengeCountsOpts = {
   blockedChallengerIds?: readonly string[];
+  /** Requester id — own issued open challenges are excluded from matchmaking counts. */
+  excludeChallengerId?: string;
   numPlayers?: number;
   variants?: readonly string[];
 };
@@ -52,6 +54,12 @@ export function computeOpenChallengeCounts(
       return false;
     }
     const challengerId = row.challenger?.id;
+    if (
+      opts.excludeChallengerId !== undefined
+      && challengerId === opts.excludeChallengerId
+    ) {
+      return false;
+    }
     if (blocked !== undefined && challengerId !== undefined && blocked.has(challengerId)) {
       return false;
     }
@@ -113,6 +121,7 @@ export async function openChallengeCountsAuth(
 
     const counts = computeOpenChallengeCounts(items, {
       blockedChallengerIds: blockedBy,
+      excludeChallengerId: userId,
       numPlayers,
       variants,
     });

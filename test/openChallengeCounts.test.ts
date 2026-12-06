@@ -101,6 +101,39 @@ describe('openChallengeCounts', () => {
     assert.equal(counts.variantCount, 1);
   });
 
+  it('excludes the requester own challenges', () => {
+    const items: OpenChallengeCountRow[] = [
+      {
+        id: '1',
+        challenger: challengerA,
+        numPlayers: 2,
+        openSlots: 1,
+        variants: ['v'],
+      },
+      {
+        id: '2',
+        challenger: challengerB,
+        numPlayers: 2,
+        openSlots: 1,
+        variants: ['v'],
+      },
+    ];
+    const counts = computeOpenChallengeCounts(items, {
+      excludeChallengerId: 'user-a',
+      numPlayers: 2,
+      variants: ['v'],
+    });
+    assert.equal(counts.metaGameCount, 1);
+    assert.equal(counts.variantCount, 1);
+    assert.deepEqual(
+      computeOpenChallengeCounts(
+        [items[0]!],
+        { excludeChallengerId: 'user-a', numPlayers: 2, variants: ['v'] },
+      ),
+      { metaGameCount: 0, variantCount: 0 },
+    );
+  });
+
   it('excludes blocked challengers', () => {
     const items: OpenChallengeCountRow[] = [
       {
