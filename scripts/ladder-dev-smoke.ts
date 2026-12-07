@@ -1,6 +1,9 @@
 #!/usr/bin/env npx tsx
 /**
  * Live dev ladder smoke — uses test/fixtures/dev-test-players.json + authQuery.
+ * OGS rank mode: auto-start challenge, pool/respond rejected, rankMode on get_ladder.
+ *
+ * Refresh Cognito refresh tokens in the manifest when you see "Refresh Token has expired".
  *
  *   npx tsx scripts/ladder-dev-smoke.ts
  *   npx tsx scripts/ladder-dev-smoke.ts --skip-matchmaking
@@ -20,6 +23,14 @@ function assert(cond: unknown, msg: string): void {
   if (!cond) {
     throw new Error(msg);
   }
+}
+
+function expectQueryError(r: { ok: boolean; message?: string }, substring: string): void {
+  assert(!r.ok, 'expected query to fail');
+  assert(
+    (r.message ?? '').toLowerCase().includes(substring.toLowerCase()),
+    `expected message containing "${substring}", got: ${r.message}`,
+  );
 }
 
 async function step(
@@ -49,19 +60,28 @@ async function main() {
   const results: StepResult[] = [];
   let metaGame = 'amazons';
   let boardUserIds: string[] = [];
+  let ogsMode = false;
 
-  results.push(await step('get_ladder (me) — active ladder + board', async () => {
+  results.push(await step('get_ladder (me) — active ladder + OGS board', async () => {
     const r = await authQueryAsPlayer(manifest, 'me', 'get_ladder', { ladderId });
     assert(r.ok, !r.ok ? r.message : 'get_ladder failed');
     const data = r.data as {
       ladder?: { status?: string; metaGame?: string; ladderId?: string };
-      board?: { userid: string }[];
-      viewer?: { membershipStatus?: string };
+      board?: { userid: string; rank?: number; canChallenge?: boolean }[];
+      viewer?: { membershipStatus?: string; rank?: number };
+      matchmaking?: { rankMode?: string };
     };
     assert(data.ladder?.status === 'active', `expected active, got ${data.ladder?.status}`);
     assert(data.ladder?.ladderId === ladderId, 'ladderId mismatch');
     assert(data.viewer?.membershipStatus === 'active', 'viewer not active member');
     assert((data.board?.length ?? 0) >= 4, 'board needs at least 4 members');
+    ogsMode = data.matchmaking?.rankMode === 'ogs';
+    assert(ogsMode, `expected matchmaking.rankMode ogs on dev deploy (got ${data.matchmaking?.rankMode ?? 'unset'})`);
+    assert(data.board?.every((row) => typeof row.rank === 'number' && row.rank >= 1), 'board rows need integer rank');
+    assert(
+      data.board?.some((row) => row.userid !== manifest.players.me?.userId && row.canChallenge !== undefined),
+      'board rows need canChallenge for other members',
+    );
     metaGame = data.ladder?.metaGame ?? metaGame;
     boardUserIds = (data.board ?? []).map((row) => row.userid);
   }));
@@ -75,12 +95,22 @@ async function main() {
     }));
   }
 
+  results.push(await step('get_ladder_activity — outcomes + membershipEvents shape', async () => {
+    const r = await authQueryAsPlayer(manifest, 'me', 'get_ladder_activity', { ladderId });
+    assert(r.ok, !r.ok ? r.message : 'get_ladder_activity failed');
+    const data = r.data as {
+      outcomes?: unknown[];
+      membershipEvents?: unknown[];
+    };
+    assert(Array.isArray(data.outcomes), 'outcomes must be an array');
+    assert(Array.isArray(data.membershipEvents), 'membershipEvents must be an array (OGS)');
+  }));
+
   results.push(await step('me_dashboard (me) — ladderMemberships', async () => {
     const r = await authQueryAsPlayer(manifest, 'me', 'me_dashboard', { vars: ['ladderMemberships', 'currentLadderGames'] });
     assert(r.ok, !r.ok ? r.message : 'me_dashboard failed');
     const data = r.data as {
       ladderMemberships?: { ladderId?: string }[];
-      currentLadderGames?: unknown[];
     };
     const member = (data.ladderMemberships ?? []).some((m) => m.ladderId === ladderId);
     assert(member, 'ladderId missing from ladderMemberships');
@@ -95,52 +125,43 @@ async function main() {
     assert(r.ok, !r.ok ? r.message : 'submit_ladder_comment failed');
   }));
 
-  results.push(await step('leave_ladder_pool (me) — idempotent', async () => {
-    const r = await authQueryAsPlayer(manifest, 'me', 'leave_ladder_pool', { ladderId });
-    assert(r.ok, !r.ok ? r.message : 'leave_ladder_pool failed');
-  }));
+  if (ogsMode) {
+    results.push(await step('join_ladder_pool (me) — rejected in OGS mode', async () => {
+      const r = await authQueryAsPlayer(manifest, 'me', 'join_ladder_pool', { ladderId });
+      expectQueryError(r, 'pool');
+    }));
 
-  if (!skipMatchmaking) {
+    results.push(await step('respond_ladder_challenge (t2) — rejected in OGS mode', async () => {
+      const r = await authQueryAsPlayer(manifest, 't2', 'respond_ladder_challenge', {
+        id: '00000000-0000-0000-0000-000000000000',
+        metaGame,
+        response: true,
+      });
+      expectQueryError(r, 'automatically');
+    }));
+  } else {
+    results.push(await step('leave_ladder_pool (me) — idempotent', async () => {
+      const r = await authQueryAsPlayer(manifest, 'me', 'leave_ladder_pool', { ladderId });
+      assert(r.ok, !r.ok ? r.message : 'leave_ladder_pool failed');
+    }));
+  }
+
+  if (!skipMatchmaking && ogsMode) {
     const meUserId = manifest.players.me?.userId ?? boardUserIds[0];
     const opponentKey = 't2' as const;
     const opponentId = manifest.players[opponentKey]?.userId
       ?? boardUserIds.find((id) => id !== meUserId);
     assert(opponentId, 'could not resolve opponent user id');
 
-    let challengeId: string | undefined;
-
-    results.push(await step('new_ladder_challenge (me → t2)', async () => {
+    results.push(await step('new_ladder_challenge (me → t2) — auto-start gameId', async () => {
       const r = await authQueryAsPlayer(manifest, 'me', 'new_ladder_challenge', {
         ladderId,
         opponentId,
-        comment: 'ladder-dev-smoke',
+        comment: 'ladder-dev-smoke-ogs',
       });
       assert(r.ok, !r.ok ? r.message : JSON.stringify(r));
-    }));
-
-    results.push(await step('resolve challenge id (t2 dashboard)', async () => {
-      const r = await authQueryAsPlayer(manifest, opponentKey, 'me_dashboard', {});
-      assert(r.ok, !r.ok ? r.message : 'me_dashboard failed');
-      const data = r.data as {
-        challengesReceived?: { id?: string; metaGame?: string; ladderId?: string }[];
-      };
-      const pending = (data.challengesReceived ?? []).find(
-        (c) => c.ladderId === ladderId && c.metaGame === metaGame,
-      );
-      assert(pending?.id, 'no pending ladder challenge on t2 dashboard');
-      challengeId = pending.id;
-    }));
-
-    assert(challengeId, 'challenge id not resolved');
-
-    results.push(await step('respond_ladder_challenge (t2 accept)', async () => {
-      const r = await authQueryAsPlayer(manifest, opponentKey, 'respond_ladder_challenge', {
-        id: challengeId,
-        metaGame,
-        response: true,
-        comment: 'accepted smoke',
-      });
-      assert(r.ok, !r.ok ? r.message : JSON.stringify(r));
+      const data = r.data as { gameId?: string };
+      assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId in auto-start response');
     }));
 
     results.push(await step('get_ladder — active game counts bumped', async () => {
@@ -159,7 +180,7 @@ async function main() {
     const mark = r.ok ? 'PASS' : 'FAIL';
     console.log(`${mark}  ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);
   }
-  console.log(`\n${results.length - failed.length}/${results.length} passed (ladderId=${ladderId})`);
+  console.log(`\n${results.length - failed.length}/${results.length} passed (ladderId=${ladderId}, ogs=${ogsMode})`);
   if (failed.length > 0) {
     process.exit(1);
   }
