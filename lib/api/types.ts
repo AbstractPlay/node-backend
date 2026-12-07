@@ -38,6 +38,9 @@ export type UserSettings = {
       ladderLeave?: boolean;
       ladderPointsGain?: boolean;
       ladderPointsLoss?: boolean;
+      ladderRankUp?: boolean;
+      ladderRankDown?: boolean;
+      ladderBoot?: boolean;
       ladderDecay?: boolean;
       bots?: boolean;
     };

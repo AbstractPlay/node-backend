@@ -29,6 +29,9 @@ export const IN_APP_NOTIFICATION_CATEGORIES = [
   'ladderLeave',
   'ladderPointsGain',
   'ladderPointsLoss',
+  'ladderRankUp',
+  'ladderRankDown',
+  'ladderBoot',
   'ladderDecay',
   'tournamentStart',
   'tournamentEnd',
@@ -91,6 +94,10 @@ export function inAppCategoryForBody(body: NotificationBody): InAppNotificationC
       return 'ladderLeave';
     case 'ladderPointsChange':
       return body.delta < 0 ? 'ladderPointsLoss' : 'ladderPointsGain';
+    case 'ladderRankChange':
+      return body.rankAfter < body.rankBefore ? 'ladderRankUp' : 'ladderRankDown';
+    case 'ladderBoot':
+      return 'ladderBoot';
     case 'ladderDecay':
       return 'ladderDecay';
     case 'tournamentStart':
@@ -283,6 +290,24 @@ export type NotificationBody =
     pointsBefore: number;
     pointsAfter: number;
     opponentId: string;
+  }
+  | {
+    type: 'ladderRankChange';
+    ladderId: string;
+    gameId: string;
+    metaGame: string;
+    variants: string[];
+    rankBefore: number;
+    rankAfter: number;
+    opponentId?: string;
+  }
+  | {
+    type: 'ladderBoot';
+    ladderId: string;
+    gameId?: string;
+    metaGame: string;
+    variants: string[];
+    reason: string;
   }
   | {
     type: 'tournamentStart';
@@ -1097,6 +1122,71 @@ export async function enqueueLadderLeaveNotification(
     variants: params.variants,
     displayName: params.displayName,
   });
+}
+
+export async function enqueueLadderRankChangeNotifications(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  params: {
+    ladderId: string;
+    gameId: string;
+    metaGame: string;
+    variants?: string[];
+    rankChanges: { userid: string; rankBefore: number; rankAfter: number }[];
+    playerIds: [string, string];
+  },
+): Promise<void> {
+  const variantList = params.variants ?? [];
+  const opponentOf = (userid: string): string | undefined => {
+    const [a, b] = params.playerIds;
+    if (userid === a) {
+      return b;
+    }
+    if (userid === b) {
+      return a;
+    }
+    return undefined;
+  };
+  for (const change of params.rankChanges) {
+    if (change.rankBefore === change.rankAfter) {
+      continue;
+    }
+    await createNotification(client, tableName, change.userid, {
+      type: 'ladderRankChange',
+      ladderId: params.ladderId,
+      gameId: params.gameId,
+      metaGame: params.metaGame,
+      variants: variantList,
+      rankBefore: change.rankBefore,
+      rankAfter: change.rankAfter,
+      opponentId: opponentOf(change.userid),
+    });
+  }
+}
+
+export async function enqueueLadderBootNotifications(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  params: {
+    ladderId: string;
+    gameId?: string;
+    metaGame: string;
+    variants?: string[];
+    bootedUserids: string[];
+    reason: string;
+  },
+): Promise<void> {
+  const variantList = params.variants ?? [];
+  for (const userid of params.bootedUserids) {
+    await createNotification(client, tableName, userid, {
+      type: 'ladderBoot',
+      ladderId: params.ladderId,
+      gameId: params.gameId,
+      metaGame: params.metaGame,
+      variants: variantList,
+      reason: params.reason,
+    });
+  }
 }
 
 export async function enqueueLadderPointsChangeNotifications(

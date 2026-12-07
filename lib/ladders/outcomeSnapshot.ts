@@ -1,6 +1,6 @@
 import type { GameEndKind } from '../gameEndMeta.js';
 import { gameEndFieldsFromState } from '../gameEndMeta.js';
-import type { LadderPlayerRecord } from './types.js';
+import type { LadderPlayerRecord, LadderRankChangeRecord } from './types.js';
 import { rankLadderMembers } from './rank.js';
 
 export type LadderGameOutcomeKind = 'win' | 'draw';
@@ -23,6 +23,10 @@ export type LadderGameSnapshotAttrs = {
   loserRankBefore?: number;
   loserRankAfter?: number;
   gameEndKind?: GameEndKind;
+  /** OGS rank ladder settlement metadata */
+  movement?: string;
+  rankChanges?: LadderRankChangeRecord[];
+  activeMemberCountAtSettle?: number;
 };
 
 export type LadderOutcomePlayer = { id: string; name?: string };
@@ -158,6 +162,9 @@ export function ladderGameSnapshotUpdateFragments(
   add('loserRankBefore', snapshot.loserRankBefore, ':lrb');
   add('loserRankAfter', snapshot.loserRankAfter, ':lra');
   add('gameEndKind', snapshot.gameEndKind, ':gek');
+  add('movement', snapshot.movement, ':mov');
+  add('rankChanges', snapshot.rankChanges, ':rc');
+  add('activeMemberCountAtSettle', snapshot.activeMemberCountAtSettle, ':n');
 
   return { setClauses, expressionAttributeNames: names, expressionAttributeValues: values };
 }
