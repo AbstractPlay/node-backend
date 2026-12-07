@@ -30,7 +30,7 @@ Ladder-related scheduled functions today ([`crons/serverless.yml`](../../../cron
 
 | Function | Rollover action |
 |----------|-----------------|
-| **`ladder-decay`** | **Remove** — point decay deleted with rank ladder; delete handler + EventBridge rule at prod crons deploy (T3). Update [Live crons](/crons/live-crons/) and [Crons functions reference](/crons/functions/). |
+| **`ladder-decay`** | **Removed** in repo (`crons/serverless.yml` + handler deleted). Deploy **dev/prod crons** so AWS drops the EventBridge rule (T3 prod). See [Live crons](/crons/live-crons/) and [Crons functions reference](/crons/functions/). |
 | **`ladder-reconcile-counts`** | **Keep** — still needed for `activeLadderGameCount` / defense-slot counter drift; re-point schedule comment (no longer “after ladder-decay” if decay slot is gone). |
 
 No other ladder-named crons in the stack. Meta stats are **offline** from Dynamo dump — no replacement tenure cron.
@@ -92,7 +92,7 @@ No other ladder-named crons in the stack. Meta stats are **offline** from Dynamo
 
 ## Data migration script (Phase 2 — not run in Phase 0)
 
-`scripts/migrate-ladder-ogs-reset.mjs` (to implement):
+`scripts/migrate-ladder-ogs-reset.ts` (tsx):
 
 - `GAME`: `REMOVE ladderId` (all linked games)
 - `LADDERGAME`: batch-delete link rows per ladder
@@ -100,6 +100,16 @@ No other ladder-named crons in the stack. Meta stats are **offline** from Dynamo
 - Clear `LADDERPOOL`, reset `LADDERPAIR` (recommended)
 
 **Prod live migration only at rollover T4** after `LADDER_RANK_MODE=ogs` deploy.
+
+```bash
+# Dry-run (default) — all ladders or one board
+ABSTRACT_PLAY_TABLE=abstract-play-dev AWS_PROFILE=AbstractPlayDev \
+  npx tsx scripts/migrate-ladder-ogs-reset.ts --dry-run
+npx tsx scripts/migrate-ladder-ogs-reset.ts --dry-run --ladderId <uuid>
+
+# Apply on dev (disposable data)
+npx tsx scripts/migrate-ladder-ogs-reset.ts --live --ladderId <uuid>
+```
 
 ---
 
@@ -165,20 +175,32 @@ Questions: [#dev-curious on Discord](https://discord.abstractplay.com) or suppor
 
 **Prerequisites:** `npm run typecheck`, `npm run lint`, and `npm test` exit 0 on the deployed commit; dev deploy complete.
 
-**Data:** Prefer a **new** ladder with **4+** joins so ranks activate. Unmigrated legacy dev rows may lack `rank` until Phase 2 `migrate-ladder-ogs-reset` on dev.
+### Automated (CI / local — run every Gate 1 check)
 
-| Step | Check |
-|------|--------|
-| `get_ladder` | `matchmaking.rankMode === "ogs"`; board by integer rank; `canChallenge` / `challengeBlockReason` on rows |
-| Join / activate | 4th member activates ladder; further joins get bottom rank |
-| `new_ladder_challenge` | Returns `gameId` immediately (no accept) |
-| Pool / respond | `join_ladder_pool`, `leave_ladder_pool`, `respond_ladder_challenge` return errors |
-| Settle | Rated win updates ranks (leapfrog when challenger wins upward); defense streak updates |
-| `get_ladder_activity` | Game outcome row includes rank snapshot fields; `membershipEvents` includes join/leave/boot when applicable |
-| Notifications | In-app rows: `ladderRankChange` (rankBefore/rankAfter) on movement; `ladderBoot` on timeout/abandoned boot |
-| Freeze | `LADDER_CHALLENGES_FROZEN=true` redeploy → challenges blocked; restore `false` |
+```bash
+npm test
+npm run lint
+```
 
-**Gate 1 exit:** Table above passes on dev; prod migration **not** run.
+### Live dev API (after deploy)
+
+Uses gitignored `test/fixtures/dev-test-players.json` ([Dev auth RPC testing](/backend/testing/dev-auth-rpc/)). Refresh tokens when Cognito reports **Refresh Token has expired** (`npx tsx scripts/seed-dev-test-players.ts`).
+
+```bash
+# Read-only + OGS guardrails (pool/respond rejected); no new game
+npx tsx scripts/ladder-dev-smoke.ts --skip-matchmaking
+
+# Include auto-start challenge (creates a ladder game on dev)
+npx tsx scripts/ladder-dev-smoke.ts
+```
+
+The script asserts `matchmaking.rankMode === "ogs"`, integer `rank` on board rows, `canChallenge`, `get_ladder_activity.membershipEvents`, pool/respond errors, and (unless `--skip-matchmaking`) `new_ladder_challenge` returning `gameId`.
+
+**Manual follow-ups** (not in script): finish a rated game and confirm rank leapfrog + `ladderRankChange` notification; timeout/abandoned boot; freeze flag redeploy.
+
+**Data:** Manifest `defaults.ladderId` should be an **active** dev ladder with **4+** members and integer ranks. Unmigrated legacy boards may fail rank assertions until Phase 2 `migrate-ladder-ogs-reset` on dev.
+
+**Gate 1 exit:** Commands above pass on dev; prod migration **not** run.
 
 ---
 
@@ -186,6 +208,7 @@ Questions: [#dev-curious on Discord](https://discord.abstractplay.com) or suppor
 
 | Date | Note |
 |------|------|
-| 2026-12-07 | Phase 1 Gate 1 code complete; Gate 1 dev smoke checklist (this page); owner manual smoke pending |
+| 2026-12-07 | Dev API live: Deploy Dev `5c5ab9f` (GH Actions 47939045093), `LADDER_RANK_MODE=ogs` via `serverless.yml` |
+| 2026-12-07 | Phase 1 Gate 1 code complete; Gate 1 manual smoke checklist (this page); smoke sign-off pending |
 | 2026-12-07 | Phase 0: runbook, inventory, comms draft |
 | 2026-12-07 | Gate 0 owner sign-off; crons: remove `ladder-decay` only; keep `ladder-reconcile-counts`; post-soak remove `LADDER_RANK_MODE` |
