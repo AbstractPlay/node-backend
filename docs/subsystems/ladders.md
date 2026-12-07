@@ -15,6 +15,8 @@ Player-created **correspondence** ladders: one canonical board per meta game + v
 
 Correspondence challenges and async play are unchanged. Ladder games are tagged with `ladderId` on `GAME` and settled through `applyLadderGameEnd` on decisive game end.
 
+**Planned rank-ladder redesign** (ops runbook, rollover, RPC inventory): [/backend/ops/ladder-rank-rollover/](/backend/ops/ladder-rank-rollover/).
+
 ## Record types
 
 See [Database schema](/backend/database-schema/) (Ladders section). Main families:

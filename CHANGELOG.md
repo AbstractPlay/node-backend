@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0.0-beta`. CI publishes tarballs as `1.0.0-ci-<GitHub Actions run id>.0` (see `.github/workflows/deploy-dev.js.yml` and `deploy-prod.js.yml`). Prod runs **two** Serverless stacks from this repo — API/WebSocket (`abstract-play`) then scheduled jobs (`abstract-play-backend-crons` under `crons/`). Dated `[1.0.0-ci]` sections are batched **one block per calendar month** (header date is the last update that month); append new bullets under the current month’s section rather than adding a second November/October header. Entries below are grouped by theme; the exact CI build is whichever workflow run last deployed the stage you use.
 
-## [1.0.0-ci] - 2026-12-06
+## [1.0.0-ci] - 2026-12-07
 
 ### Added
+
+- **Ladders (OGS rank mode, dev flag):** `LADDER_RANK_MODE=ogs` on **dev** — integer ranks, leapfrog settlement, defense slots, auto-start challenges, `canChallenge` on `get_ladder`; legacy point ladder when unset. Ops: [ladder rank rollover](/backend/ops/ladder-rank-rollover/).
 
 - **Challenges:** Auth **`open_challenge_counts`** — joinable open-challenge counts for one metaGame (optional `numPlayers` + `variants`; excludes requester’s own listings; filters blocked issuers) for new-challenge matchmaking UI.
 - **Games:** Correspondence **`submit_move`** observability — structured **`submitMoveTiming`** logs, CloudWatch metric **`SubmitMoveProcessingMs`** (`AbstractPlay/Correspondence`), and prod ops dashboard via **`npm run apply-submit-move-dashboard`** (`abstractplay-submit-move-prod`).

@@ -22,6 +22,9 @@ import { isPointsWithinReach, challengeReachBounds } from './reach.js';
 import { ddbDocClient } from '../ddb.js';
 import { getLadderActivityData } from './activity.js';
 import { effectiveLadderTuning } from './tuning.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
+import { rankReachDefenderWindow } from './rankReach.js';
+import { effectiveOgsLadderTuning } from './ogsTuning.js';
 
 function jsonOk(body: unknown): LambdaHttpResponse {
   return {
@@ -105,17 +108,26 @@ export async function handleGetLadder(
     return formatReturnError(`Ladder ${pars.ladderId} not found`);
   }
   const players = await queryLadderPlayers(pars.ladderId);
-  const board = buildLadderBoard(players);
+  const viewerRow = viewerUserId
+    ? players.find((p) => p.userid === viewerUserId)
+    : undefined;
+  const board = buildLadderBoard(players, 500, { ladder, viewer: viewerRow });
   const viewer = buildLadderViewer(players, viewerUserId);
   const comments = await getLadderCommentsItem(pars.ladderId);
   const now = Date.now();
   const tableName = process.env.ABSTRACT_PLAY_TABLE!;
   const activeMembers = players.filter(p => p.membershipStatus === 'active');
-  const viewerRow = viewerUserId
-    ? players.find(p => p.userid === viewerUserId)
-    : undefined;
   let matchmaking: Record<string, unknown> = {};
-  if (viewerRow !== undefined && viewerRow.membershipStatus === 'active') {
+  if (isOgsLadderRankMode()) {
+    if (viewerRow !== undefined && viewerRow.membershipStatus === 'active' && viewerRow.rank !== undefined) {
+      matchmaking = {
+        rankReach: rankReachDefenderWindow(viewerRow.rank, effectiveOgsLadderTuning().challengeReachRungs),
+        rankMode: 'ogs',
+      };
+    } else {
+      matchmaking = { rankMode: 'ogs' };
+    }
+  } else if (viewerRow !== undefined && viewerRow.membershipStatus === 'active') {
     const reach = challengeReachBounds(viewerRow.points, effectiveLadderTuning().challengeReachPercent);
     const inReachOpponentCount = await countEligibleOpponents(
       ddbDocClient,
@@ -149,19 +161,21 @@ export async function handleGetLadder(
       viewerInPool: poolStatus.viewerInPool,
     };
   }
-  const boardWithReach = board.map((row) => {
-    if (viewerRow === undefined || viewerUserId === row.userid) {
-      return row;
-    }
-    return {
-      ...row,
-      withinReach: isPointsWithinReach(
-        viewerRow.points,
-        row.points,
-        effectiveLadderTuning().challengeReachPercent,
-      ),
-    };
-  });
+  const boardWithReach = isOgsLadderRankMode()
+    ? board
+    : board.map((row) => {
+      if (viewerRow === undefined || viewerUserId === row.userid) {
+        return row;
+      }
+      return {
+        ...row,
+        withinReach: isPointsWithinReach(
+          viewerRow.points,
+          row.points,
+          effectiveLadderTuning().challengeReachPercent,
+        ),
+      };
+    });
   return jsonOk({
     ladder: {
       ladderId: ladder.id,
@@ -212,6 +226,9 @@ export async function handleJoinLadderPool(
   userid: string,
   pars: { ladderId?: string },
 ): Promise<LambdaHttpResponse> {
+  if (isOgsLadderRankMode()) {
+    return formatReturnError('The ladder pool is not used on rank ladders.');
+  }
   if (pars.ladderId === undefined) {
     return formatReturnError('ladderId is required');
   }
@@ -235,6 +252,9 @@ export async function handleLeaveLadderPool(
   userid: string,
   pars: { ladderId?: string },
 ): Promise<LambdaHttpResponse> {
+  if (isOgsLadderRankMode()) {
+    return formatReturnError('The ladder pool is not used on rank ladders.');
+  }
   if (pars.ladderId === undefined) {
     return formatReturnError('ladderId is required');
   }
