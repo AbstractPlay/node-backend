@@ -13,6 +13,8 @@ import type { LadderGameRecord } from './types.js';
 import { effectiveLadderTuning } from './tuning.js';
 import { enqueueLadderPointsChangeNotifications } from '../notifications.js';
 import { recordLadderPairPlayed } from './pairHistory.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
+import { applyLadderGameEndOgs } from './applyLadderGameEndOgs.js';
 
 const TABLE = () => process.env.ABSTRACT_PLAY_TABLE!;
 
@@ -36,6 +38,10 @@ export async function applyLadderGameEnd(game: LadderFinishedGame): Promise<void
   }
   if (game.rated === false) {
     console.warn(`applyLadderGameEnd: game ${game.id} has ladderId but rated=false`);
+    return;
+  }
+  if (isOgsLadderRankMode()) {
+    await applyLadderGameEndOgs(game);
     return;
   }
   if (game.winner === undefined || (game.winner.length !== 1 && game.winner.length !== 2)) {

@@ -17,6 +17,10 @@ params:
     opsAlertEmail: ${env:OPS_ALERT_EMAIL, ''}
 
 custom:
+  # Dev-only OGS rank ladder until prod rollover (see docs/ops/ladder-rank-rollover.md).
+  ladderRankMode:
+    dev: ogs
+    prod: ''
   scheduleEnabled:
     prod: true
     dev: false
@@ -170,6 +174,8 @@ provider:
       level: ERROR
       fullExecutionData: false
   environment:
+    LADDER_RANK_MODE: ${self:custom.ladderRankMode.${self:provider.stage}}
+    LADDER_CHALLENGES_FROZEN: 'false'
     ABSTRACT_PLAY_TABLE: abstract-play-${self:provider.stage}
     FEEDBACK_TABLE: abstract-play-feedback-${self:provider.stage}
     FEEDBACK_ATTACHMENTS_BUCKET: ap-feedback-attachments-${self:provider.stage}
