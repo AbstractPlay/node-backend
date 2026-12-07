@@ -30,7 +30,7 @@ Ladder-related scheduled functions today ([`crons/serverless.yml`](../../../cron
 
 | Function | Rollover action |
 |----------|-----------------|
-| **`ladder-decay`** | **Remove** — point decay deleted with rank ladder; delete handler + EventBridge rule at prod crons deploy (T3). Update [`crons/docs/live-crons.md`](../../../crons/docs/live-crons.md) / [`functions.md`](../../../crons/docs/functions.md). |
+| **`ladder-decay`** | **Remove** — point decay deleted with rank ladder; delete handler + EventBridge rule at prod crons deploy (T3). Update [Live crons](/crons/live-crons/) and [Crons functions reference](/crons/functions/). |
 | **`ladder-reconcile-counts`** | **Keep** — still needed for `activeLadderGameCount` / defense-slot counter drift; re-point schedule comment (no longer “after ladder-decay” if decay slot is gone). |
 
 No other ladder-named crons in the stack. Meta stats are **offline** from Dynamo dump — no replacement tenure cron.
@@ -65,8 +65,8 @@ No other ladder-named crons in the stack. Meta stats are **offline** from Dynamo
 
 ### Docs to update in later phases
 
-- [`docs/api/auth-queries.md`](../api/auth-queries.md) — Ladders table (pool, respond rows)
-- [`docs/subsystems/ladders.md`](../subsystems/ladders.md) — full rewrite post-implementation
+- [Auth queries](/backend/api/auth-queries/) — Ladders table (pool, respond rows)
+- [Continuous delta ladders](/backend/subsystems/ladders/) — full rewrite post-implementation
 
 ### Tests / tooling touching removed RPCs
 
@@ -159,9 +159,33 @@ Questions: [#dev-curious on Discord](https://discord.abstractplay.com) or suppor
 
 ---
 
+## Gate 1 — dev smoke (after Phase 1 API deploy to dev)
+
+**Scope:** Prove OGS backend on `abstract-play-dev` (`LADDER_RANK_MODE=ogs`). Not prod migration, not full front UX (Phase 3), not Gate 4 dress rehearsal.
+
+**Prerequisites:** `npm run typecheck`, `npm run lint`, and `npm test` exit 0 on the deployed commit; dev deploy complete.
+
+**Data:** Prefer a **new** ladder with **4+** joins so ranks activate. Unmigrated legacy dev rows may lack `rank` until Phase 2 `migrate-ladder-ogs-reset` on dev.
+
+| Step | Check |
+|------|--------|
+| `get_ladder` | `matchmaking.rankMode === "ogs"`; board by integer rank; `canChallenge` / `challengeBlockReason` on rows |
+| Join / activate | 4th member activates ladder; further joins get bottom rank |
+| `new_ladder_challenge` | Returns `gameId` immediately (no accept) |
+| Pool / respond | `join_ladder_pool`, `leave_ladder_pool`, `respond_ladder_challenge` return errors |
+| Settle | Rated win updates ranks (leapfrog when challenger wins upward); defense streak updates |
+| `get_ladder_activity` | Game outcome row includes rank snapshot fields; `membershipEvents` includes join/leave/boot when applicable |
+| Notifications | In-app rows: `ladderRankChange` (rankBefore/rankAfter) on movement; `ladderBoot` on timeout/abandoned boot |
+| Freeze | `LADDER_CHALLENGES_FROZEN=true` redeploy → challenges blocked; restore `false` |
+
+**Gate 1 exit:** Table above passes on dev; prod migration **not** run.
+
+---
+
 ## Implementation log
 
 | Date | Note |
 |------|------|
+| 2026-12-07 | Phase 1 Gate 1 code complete; Gate 1 dev smoke checklist (this page); owner manual smoke pending |
 | 2026-12-07 | Phase 0: runbook, inventory, comms draft |
 | 2026-12-07 | Gate 0 owner sign-off; crons: remove `ladder-decay` only; keep `ladder-reconcile-counts`; post-soak remove `LADDER_RANK_MODE` |

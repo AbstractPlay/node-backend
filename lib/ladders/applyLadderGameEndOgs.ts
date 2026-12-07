@@ -21,6 +21,10 @@ import {
   ogsAppendBootEvents,
   ogsPlanBootUsers,
 } from './membershipRank.js';
+import {
+  enqueueLadderBootNotifications,
+  enqueueLadderRankChangeNotifications,
+} from '../notifications.js';
 
 const TABLE = () => process.env.ABSTRACT_PLAY_TABLE!;
 
@@ -218,6 +222,14 @@ export async function applyLadderGameEndOgs(game: LadderFinishedGame): Promise<v
     }
   }
 
+  const rankSnapshot = buildOgsRankSnapshotFields(
+    game,
+    rankChanges,
+    player0,
+    player1,
+    game.winner,
+  );
+
   transactItems.push({
     Update: buildLadderGameSettleUpdate(game, ladderGame, {
       now,
@@ -226,12 +238,15 @@ export async function applyLadderGameEndOgs(game: LadderFinishedGame): Promise<v
       activeMemberCountAtSettle: N0,
       gameEndKind,
       winner: game.winner,
+      ...rankSnapshot,
     }),
   });
 
   try {
     await ddbDocClient.send(new TransactWriteCommand({ TransactItems: transactItems }));
     await recordLadderPairPlayed(ddbDocClient, TABLE(), game.ladderId, p0, p1, now);
+
+    await postOgsSettlementNotifications(game, ladder, rankChanges, bootedUserids, movement);
 
     if (bootedUserids.length > 0) {
       const remaining = ogsActiveCountAfterBoot(members, bootedUserids);
@@ -275,6 +290,85 @@ async function updateLadderActiveCounts(
   }));
 }
 
+async function postOgsSettlementNotifications(
+  game: LadderFinishedGame,
+  ladder: LadderRecord,
+  rankChanges: LadderRankChangeRecord[],
+  bootedUserids: string[],
+  movement: string,
+): Promise<void> {
+  try {
+    if (rankChanges.length > 0) {
+      await enqueueLadderRankChangeNotifications(ddbDocClient, TABLE(), {
+        ladderId: game.ladderId,
+        gameId: game.id,
+        metaGame: game.metaGame,
+        variants: game.variants,
+        rankChanges,
+        playerIds: [game.players[0]!.id, game.players[1]!.id],
+      });
+    }
+    if (bootedUserids.length > 0) {
+      await enqueueLadderBootNotifications(ddbDocClient, TABLE(), {
+        ladderId: game.ladderId,
+        gameId: game.id,
+        metaGame: ladder.metaGame,
+        variants: ladder.variants,
+        bootedUserids,
+        reason: movement,
+      });
+    }
+  } catch (err) {
+    console.warn(`applyLadderGameEndOgs: ladder rank notifications failed for game ${game.id}`, err);
+  }
+}
+
+function buildOgsRankSnapshotFields(
+  game: LadderFinishedGame,
+  rankChanges: LadderRankChangeRecord[],
+  player0: PlayerRow,
+  player1: PlayerRow,
+  winner?: number[],
+): {
+  winnerRankBefore?: number;
+  winnerRankAfter?: number;
+  loserRankBefore?: number;
+  loserRankAfter?: number;
+} {
+  if (winner === undefined || winner.length !== 1) {
+    return {};
+  }
+  const wi = winner[0]! - 1;
+  const li = wi === 0 ? 1 : 0;
+  const winnerId = game.players[wi]!.id;
+  const loserId = game.players[li]!.id;
+  const winnerRow = winnerId === player0.userid ? player0 : player1;
+  const loserRow = loserId === player0.userid ? player0 : player1;
+  const wResolved = resolvedRankPair(rankChanges, winnerId, winnerRow.rank as number | undefined);
+  const lResolved = resolvedRankPair(rankChanges, loserId, loserRow.rank as number | undefined);
+  return {
+    winnerRankBefore: wResolved.before,
+    winnerRankAfter: wResolved.after,
+    loserRankBefore: lResolved.before,
+    loserRankAfter: lResolved.after,
+  };
+}
+
+function resolvedRankPair(
+  rankChanges: LadderRankChangeRecord[],
+  userid: string,
+  rankBeforeGame: number | undefined,
+): { before?: number; after?: number } {
+  const change = rankChanges.find((c) => c.userid === userid);
+  if (change !== undefined) {
+    return { before: change.rankBefore, after: change.rankAfter };
+  }
+  if (rankBeforeGame !== undefined) {
+    return { before: rankBeforeGame, after: rankBeforeGame };
+  }
+  return {};
+}
+
 function buildLadderGameSettleUpdate(
   game: LadderFinishedGame,
   ladderGame: LadderGameRecord,
@@ -285,6 +379,10 @@ function buildLadderGameSettleUpdate(
     activeMemberCountAtSettle: number;
     gameEndKind?: string;
     winner?: number[];
+    winnerRankBefore?: number;
+    winnerRankAfter?: number;
+    loserRankBefore?: number;
+    loserRankAfter?: number;
   },
 ): Record<string, unknown> {
   const outcome = meta.winner?.length === 1 ? 'win' : 'draw';
@@ -315,6 +413,16 @@ function buildLadderGameSettleUpdate(
     values[':lid'] = game.players[li]!.id;
     expr += ', winnerId = :wid, loserId = :lid, winnerSeat = :ws';
     values[':ws'] = meta.winner[0];
+    if (meta.winnerRankBefore !== undefined) {
+      expr += ', winnerRankBefore = :wrb, winnerRankAfter = :wra';
+      values[':wrb'] = meta.winnerRankBefore;
+      values[':wra'] = meta.winnerRankAfter ?? meta.winnerRankBefore;
+    }
+    if (meta.loserRankBefore !== undefined) {
+      expr += ', loserRankBefore = :lrb, loserRankAfter = :lra';
+      values[':lrb'] = meta.loserRankBefore;
+      values[':lra'] = meta.loserRankAfter ?? meta.loserRankBefore;
+    }
   }
   return {
     TableName: TABLE(),

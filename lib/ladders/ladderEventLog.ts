@@ -1,6 +1,7 @@
 import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import type { LadderEventKind, LadderRankChangeRecord } from './types.js';
+import { queryAllItems } from './dynamoPages.js';
+import type { LadderEventKind, LadderEventRecord, LadderRankChangeRecord } from './types.js';
 
 export function ladderEventSk(
   ladderId: string,
@@ -44,4 +45,23 @@ export async function appendLadderEvent(
       ...(params.reason !== undefined ? { reason: params.reason } : {}),
     },
   }));
+}
+
+export async function queryLadderEvents(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  ladderId: string,
+  sinceAt: number,
+  limit = 500,
+): Promise<LadderEventRecord[]> {
+  const items = await queryAllItems(client, {
+    TableName: tableName,
+    KeyConditionExpression: '#pk = :pk AND begins_with(#sk, :sk)',
+    ExpressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
+    ExpressionAttributeValues: { ':pk': 'LADDEREVENT', ':sk': `${ladderId}#` },
+  }) as LadderEventRecord[];
+  return items
+    .filter((e) => e.at >= sinceAt)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, limit);
 }

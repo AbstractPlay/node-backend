@@ -196,6 +196,43 @@ describe('inApp notification prefs', () => {
     );
     assert.equal(
       inAppCategoryForBody({
+        type: 'ladderRankChange',
+        ladderId: 'ladder-1',
+        gameId: 'g1',
+        metaGame: 'go',
+        variants: [],
+        rankBefore: 8,
+        rankAfter: 5,
+        opponentId: OTHER_USER_ID,
+      }),
+      'ladderRankUp',
+    );
+    assert.equal(
+      inAppCategoryForBody({
+        type: 'ladderRankChange',
+        ladderId: 'ladder-1',
+        gameId: 'g1',
+        metaGame: 'go',
+        variants: [],
+        rankBefore: 4,
+        rankAfter: 6,
+        opponentId: OTHER_USER_ID,
+      }),
+      'ladderRankDown',
+    );
+    assert.equal(
+      inAppCategoryForBody({
+        type: 'ladderBoot',
+        ladderId: 'ladder-1',
+        gameId: 'g1',
+        metaGame: 'go',
+        variants: [],
+        reason: 'boot_timeout',
+      }),
+      'ladderBoot',
+    );
+    assert.equal(
+      inAppCategoryForBody({
         type: 'tournamentStart',
         tournamentId: 'tour-1',
         metaGame: 'go',
