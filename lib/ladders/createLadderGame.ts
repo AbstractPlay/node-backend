@@ -127,7 +127,6 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
       players,
       ogsMeta,
       ogsTuning.generalDefenseSlots,
-      ogsTuning.maxDefenseSlots,
     )
     : [
       {
@@ -192,7 +191,6 @@ function ogsPlayerTransactUpdates(
   players: [TournamentPairingPlayer, TournamentPairingPlayer],
   ogs: CreateLadderGameOgsMeta,
   generalSlots: number,
-  maxSlots: number,
 ): object[] {
   const challengerSeat = players.findIndex((p) => p.id === ogs.challengerId);
   const defenderSeat = players.findIndex((p) => p.id === ogs.defenderId);
@@ -216,7 +214,6 @@ function ogsPlayerTransactUpdates(
     ':active': 'active',
     ':one': 1,
     ':genMax': generalSlots,
-    ':maxSlots': maxSlots,
   };
   let defenderExpr = 'ADD activeLadderGameCount :one';
   if (isImmediate) {

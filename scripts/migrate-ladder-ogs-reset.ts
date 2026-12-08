@@ -16,6 +16,12 @@ import {
   QueryCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
+import {
+  detachLadderTagsFromGameRow,
+  emptyLadderLinkMigrateTally,
+  resolveGameRowForLadderLink,
+  tallyLadderLinkResolution,
+} from '../lib/ladders/ladderGameRowLookup.js';
 import { buildOgsMigratePlan, planOgsPlayerRanks } from '../lib/ladders/migrateOgsReset.js';
 import type { LadderPlayerRecord, LadderRecord } from '../lib/ladders/types.js';
 
@@ -128,36 +134,20 @@ async function migrateOneLadder(
   const poolRows = await queryAll(client, tableName, 'LADDERPOOL', `${ladderId}#`);
   const pairRows = await queryAll(client, tableName, 'LADDERPAIR', `${ladderId}#`);
 
-  let gamesDetached = 0;
-  const missingGames: string[] = [];
+  const linkTally = emptyLadderLinkMigrateTally();
   for (const link of links) {
     const gameId = link.gameId as string;
     if (gameId === undefined) {
       continue;
     }
-    const gameKey = { pk: 'GAME', sk: `${metaGame}#0#${gameId}` };
-    if (live) {
-      try {
-        await client.send(new UpdateCommand({
-          TableName: tableName,
-          Key: gameKey,
-          UpdateExpression: 'REMOVE ladderId, ladderSeries',
-          ConditionExpression: 'attribute_exists(pk)',
-        }));
-        gamesDetached += 1;
-      } catch {
-        missingGames.push(gameId);
-      }
-    } else {
-      const row = await client.send(new GetCommand({ TableName: tableName, Key: gameKey }));
-      if (row.Item?.ladderId !== undefined) {
-        gamesDetached += 1;
-      } else if (row.Item === undefined) {
-        missingGames.push(gameId);
-      }
+    const resolution = await resolveGameRowForLadderLink(client, tableName, metaGame, gameId);
+    if (live && 'leg' in resolution && resolution.hasLadderTag) {
+      await detachLadderTagsFromGameRow(client, tableName, metaGame, gameId);
     }
+    tallyLadderLinkResolution(linkTally, resolution, gameId);
   }
 
+  const gamesDetached = linkTally.gamesDetachedActive + linkTally.gamesDetachedCompleted;
   const rankMap = planOgsPlayerRanks(ladder, players);
   const plan = buildOgsMigratePlan(
     ladder,
@@ -227,7 +217,10 @@ async function migrateOneLadder(
 
   return {
     ...plan,
-    missingGameRows: missingGames,
+    gamesDetachedActive: linkTally.gamesDetachedActive,
+    gamesDetachedCompleted: linkTally.gamesDetachedCompleted,
+    gamesAlreadyUntagged: linkTally.gamesAlreadyUntagged,
+    orphanGameIds: linkTally.orphanGameIds,
     live,
   };
 }
@@ -269,6 +262,10 @@ async function main() {
       (acc, row) => {
         acc.ladderGamesDeleted += row.ladderGamesDeleted as number;
         acc.gamesDetached += row.gamesDetached as number;
+        acc.gamesDetachedActive += (row.gamesDetachedActive as number) ?? 0;
+        acc.gamesDetachedCompleted += (row.gamesDetachedCompleted as number) ?? 0;
+        acc.gamesAlreadyUntagged += (row.gamesAlreadyUntagged as number) ?? 0;
+        acc.orphanGameIds += (row.orphanGameIds as string[])?.length ?? 0;
         acc.poolRowsDeleted += row.poolRowsDeleted as number;
         acc.pairRowsDeleted += row.pairRowsDeleted as number;
         acc.playersRanked += row.playersRanked as number;
@@ -277,6 +274,10 @@ async function main() {
       {
         ladderGamesDeleted: 0,
         gamesDetached: 0,
+        gamesDetachedActive: 0,
+        gamesDetachedCompleted: 0,
+        gamesAlreadyUntagged: 0,
+        orphanGameIds: 0,
         poolRowsDeleted: 0,
         pairRowsDeleted: 0,
         playersRanked: 0,
