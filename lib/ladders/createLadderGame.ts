@@ -207,17 +207,18 @@ function ogsPlayerTransactUpdates(
     },
   };
   const isImmediate = ogs.defenseSlotKind === 'immediate_below';
-  const maxSlots = effectiveOgsLadderTuning().maxDefenseSlots;
   const defenderCondition = isImmediate
     ? 'membershipStatus = :active'
     : 'membershipStatus = :active AND (attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames < :genMax) AND (if_not_exists(incomingImmediateGames, :zero) + if_not_exists(incomingGeneralGames, :zero) < :maxSlots)';
-  const defenderValues: Record<string, unknown> = {
-    ':active': 'active',
-    ':one': 1,
-    ':zero': 0,
-    ':genMax': generalSlots,
-    ':maxSlots': maxSlots,
-  };
+  const defenderValues: Record<string, unknown> = isImmediate
+    ? { ':active': 'active', ':one': 1 }
+    : {
+      ':active': 'active',
+      ':one': 1,
+      ':zero': 0,
+      ':genMax': generalSlots,
+      ':maxSlots': effectiveOgsLadderTuning().maxDefenseSlots,
+    };
   let defenderExpr = 'ADD activeLadderGameCount :one';
   if (isImmediate) {
     defenderExpr += ', incomingImmediateGames :one';

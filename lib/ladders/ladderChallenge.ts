@@ -272,7 +272,12 @@ async function issueOgsLadderChallenge(
       body: JSON.stringify({ gameId, message: 'Ladder game started' }),
       headers,
     };
-  } catch {
-    return errorResponse('Unable to start ladder game — opponent may have no defense slot left.');
+  } catch (err) {
+    const name = err instanceof Error ? err.name : '';
+    if (name === 'TransactionCanceledException') {
+      return errorResponse('Unable to start ladder game — opponent may have no defense slot left.');
+    }
+    console.error('issueOgsLadderChallenge createLadderGame failed', err);
+    return errorResponse('Unable to start ladder game.');
   }
 }
