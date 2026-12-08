@@ -15,6 +15,7 @@ import {
   computeOgsRankSettlement,
 } from './ogsRankSettlement.js';
 import type { DefenseSlotKind } from './defenseSlots.js';
+import { OgsSettlePlayerUpdates } from './ogsSettlePlayerUpdates.js';
 import { recordLadderPairPlayed } from './pairHistory.js';
 import {
   ogsActiveCountAfterBoot,
@@ -33,18 +34,6 @@ type PlayerRow = Record<string, unknown> & {
   rank?: number;
   defenseStreak?: number;
 };
-
-function decrementDefenseSlot(
-  kind: DefenseSlotKind | undefined,
-): { imm: number; gen: number } {
-  if (kind === 'immediate_below') {
-    return { imm: -1, gen: 0 };
-  }
-  if (kind === 'general_below') {
-    return { imm: 0, gen: -1 };
-  }
-  return { imm: 0, gen: 0 };
-}
 
 function winnerValid(game: LadderFinishedGame): boolean {
   return game.winner !== undefined
@@ -96,34 +85,20 @@ export async function applyLadderGameEndOgs(game: LadderFinishedGame): Promise<v
 
   const slotKind = ladderGame.defenseSlotKind as DefenseSlotKind | undefined;
   const defenderId = ladderGame.defenderId as string | undefined;
+  const playerUpdates = new OgsSettlePlayerUpdates(now);
   const transactItems: object[] = [];
   let rankChanges: LadderRankChangeRecord[] = [];
   let movement = 'none';
   let bootedUserids: string[] = [];
   const N0 = members.length;
 
-  const adjustOpenGameCounts = (userId: string) => {
-    const slot = userId === defenderId ? slotKind : undefined;
-    const dec = decrementDefenseSlot(slot);
-    const parts = ['SET lastLadderActivityAt = :now ADD activeLadderGameCount :neg'];
-    const values: Record<string, unknown> = { ':now': now, ':neg': -1, ':zero': 0 };
-    if (dec.imm !== 0) {
-      parts.push('ADD incomingImmediateGames :dim');
-      values[':dim'] = dec.imm;
-    }
-    if (dec.gen !== 0) {
-      parts.push('ADD incomingGeneralGames :dgen');
-      values[':dgen'] = dec.gen;
-    }
-    transactItems.push({
-      Update: {
-        TableName: TABLE(),
-        Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(game.ladderId, userId) },
-        UpdateExpression: parts.join(', '),
-        ConditionExpression: 'activeLadderGameCount > :zero',
-        ExpressionAttributeValues: values,
-      },
-    });
+  const defenseSlotFor = (userId: string) => (
+    userId === defenderId ? slotKind : undefined
+  );
+
+  const decrementBothOpenGames = () => {
+    playerUpdates.decrementOpenGame(p0, defenseSlotFor(p0));
+    playerUpdates.decrementOpenGame(p1, defenseSlotFor(p1));
   };
 
   const applyBootPlan = (userids: string[]) => {
@@ -131,40 +106,23 @@ export async function applyLadderGameEndOgs(game: LadderFinishedGame): Promise<v
     const plan = ogsPlanBootUsers(members, userids);
     rankChanges = plan.rankChanges;
     for (const m of plan.rankUpdates) {
-      transactItems.push({
-        Update: {
-          TableName: TABLE(),
-          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(game.ladderId, m.userid) },
-          UpdateExpression: 'SET #r = :r',
-          ExpressionAttributeNames: { '#r': 'rank' },
-          ExpressionAttributeValues: { ':r': m.rank },
-        },
-      });
+      playerUpdates.setRank(m.userid, m.rank);
     }
     for (const pid of userids) {
-      transactItems.push({
-        Update: {
-          TableName: TABLE(),
-          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(game.ladderId, pid) },
-          UpdateExpression: 'SET membershipStatus = :left, lastLadderActivityAt = :now',
-          ExpressionAttributeValues: { ':left': 'left', ':now': now },
-        },
-      });
+      playerUpdates.setMembershipLeft(pid);
     }
   };
 
   if (gameEndKind === 'abandoned') {
     movement = 'boot_abandoned';
     applyBootPlan([p0, p1]);
-    adjustOpenGameCounts(p0);
-    adjustOpenGameCounts(p1);
+    decrementBothOpenGames();
   } else if (gameEndKind === 'timeout' && game.winner!.length === 1) {
     movement = 'boot_timeout';
     const winnerIndex = game.winner![0]! - 1;
     const loserId = game.players[winnerIndex === 0 ? 1 : 0]!.id;
     applyBootPlan([loserId]);
-    adjustOpenGameCounts(p0);
-    adjustOpenGameCounts(p1);
+    decrementBothOpenGames();
   } else if (game.winner!.length === 1) {
     const winnerIndex = game.winner![0]! - 1;
     const loserIndex = winnerIndex === 0 ? 1 : 0;
@@ -187,40 +145,17 @@ export async function applyLadderGameEndOgs(game: LadderFinishedGame): Promise<v
       rankChanges = settlement.rankChanges;
       movement = settlement.rankChanges.length > 0 ? 'leapfrog' : 'none';
       for (const m of settlement.next) {
-        transactItems.push({
-          Update: {
-            TableName: TABLE(),
-            Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(game.ladderId, m.userid) },
-            UpdateExpression: 'SET #r = :r, lastLadderActivityAt = :now',
-            ExpressionAttributeNames: { '#r': 'rank' },
-            ExpressionAttributeValues: { ':r': m.rank, ':now': now },
-          },
-        });
+        playerUpdates.setRank(m.userid, m.rank);
       }
-      transactItems.push({
-        Update: {
-          TableName: TABLE(),
-          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(game.ladderId, winnerId) },
-          UpdateExpression: 'SET defenseStreak = :ds',
-          ExpressionAttributeValues: { ':ds': streak.winnerStreakAfter ?? 0 },
-        },
-      });
-      transactItems.push({
-        Update: {
-          TableName: TABLE(),
-          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(game.ladderId, loserId) },
-          UpdateExpression: 'SET defenseStreak = :ds',
-          ExpressionAttributeValues: { ':ds': streak.loserStreakAfter ?? 0 },
-        },
-      });
+      playerUpdates.setDefenseStreak(winnerId, streak.winnerStreakAfter ?? 0);
+      playerUpdates.setDefenseStreak(loserId, streak.loserStreakAfter ?? 0);
     }
-    adjustOpenGameCounts(p0);
-    adjustOpenGameCounts(p1);
+    decrementBothOpenGames();
   } else {
-    for (const pid of [p0, p1]) {
-      adjustOpenGameCounts(pid);
-    }
+    decrementBothOpenGames();
   }
+
+  transactItems.push(...playerUpdates.toTransactItems(game.ladderId, TABLE()));
 
   const rankSnapshot = buildOgsRankSnapshotFields(
     game,
