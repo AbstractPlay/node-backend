@@ -60,6 +60,8 @@ async function main() {
   const results: StepResult[] = [];
   let metaGame = 'amazons';
   let boardUserIds: string[] = [];
+  let challengeIssuerKey: (typeof ladderPlayers)[number] | undefined;
+  let challengeOpponentId: string | undefined;
   let ogsMode = false;
 
   results.push(await step('get_ladder (me) — active ladder + OGS board', async () => {
@@ -147,30 +149,51 @@ async function main() {
   }
 
   if (!skipMatchmaking && ogsMode) {
-    const meUserId = manifest.players.me?.userId ?? boardUserIds[0];
-    const opponentKey = 't2' as const;
-    const opponentId = manifest.players[opponentKey]?.userId
-      ?? boardUserIds.find((id) => id !== meUserId);
-    assert(opponentId, 'could not resolve opponent user id');
-
-    results.push(await step('new_ladder_challenge (me → t2) — auto-start gameId', async () => {
-      const r = await authQueryAsPlayer(manifest, 'me', 'new_ladder_challenge', {
-        ladderId,
-        opponentId,
-        comment: 'ladder-dev-smoke-ogs',
-      });
-      assert(r.ok, !r.ok ? r.message : JSON.stringify(r));
-      const data = r.data as { gameId?: string };
-      assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId in auto-start response');
+    results.push(await step('new_ladder_challenge — auto-start gameId (reachable pair)', async () => {
+      const errors: string[] = [];
+      for (const key of ladderPlayers) {
+        const viewerId = manifest.players[key]?.userId;
+        if (viewerId === undefined) {
+          continue;
+        }
+        const boardResp = await authQueryAsPlayer(manifest, key, 'get_ladder', { ladderId });
+        if (!boardResp.ok) {
+          errors.push(`${key} get_ladder: ${boardResp.message}`);
+          continue;
+        }
+        const board = (boardResp.data as { board?: { userid: string; canChallenge?: boolean }[] }).board ?? [];
+        const targets = board.filter((row) => row.userid !== viewerId && row.canChallenge === true);
+        for (const target of targets) {
+          const r = await authQueryAsPlayer(manifest, key, 'new_ladder_challenge', {
+            ladderId,
+            opponentId: target.userid,
+            comment: 'ladder-dev-smoke-ogs',
+          });
+          if (r.ok) {
+            challengeIssuerKey = key;
+            challengeOpponentId = target.userid;
+            const data = r.data as { gameId?: string };
+            assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId');
+            return;
+          }
+          errors.push(`${key}→${target.userid}: ${r.message ?? 'failed'}`);
+        }
+      }
+      throw new Error(errors.length > 0 ? errors.join('; ') : 'no canChallenge targets on dev board');
     }));
 
-    results.push(await step('get_ladder — active game counts bumped', async () => {
-      const r = await authQueryAsPlayer(manifest, 'me', 'get_ladder', { ladderId });
+    const issuerKey = challengeIssuerKey!;
+    const issuerId = manifest.players[issuerKey]?.userId!;
+    const opponentId = challengeOpponentId!;
+
+    results.push(await step('get_ladder — active game counts bumped after challenge', async () => {
+      assert(challengeIssuerKey !== undefined, 'challenge must succeed before count check');
+      const r = await authQueryAsPlayer(manifest, issuerKey, 'get_ladder', { ladderId });
       assert(r.ok, !r.ok ? r.message : 'get_ladder failed');
       const data = r.data as { board?: { userid: string; activeLadderGameCount?: number }[] };
-      const meRow = data.board?.find((row) => row.userid === meUserId);
+      const issuerRow = data.board?.find((row) => row.userid === issuerId);
       const oppRow = data.board?.find((row) => row.userid === opponentId);
-      assert((meRow?.activeLadderGameCount ?? 0) >= 1, 'issuer activeLadderGameCount');
+      assert((issuerRow?.activeLadderGameCount ?? 0) >= 1, 'issuer activeLadderGameCount');
       assert((oppRow?.activeLadderGameCount ?? 0) >= 1, 'opponent activeLadderGameCount');
     }));
   }

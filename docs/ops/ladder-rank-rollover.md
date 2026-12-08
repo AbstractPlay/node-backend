@@ -94,7 +94,8 @@ No other ladder-named crons in the stack. Meta stats are **offline** from Dynamo
 
 `scripts/migrate-ladder-ogs-reset.ts` (tsx):
 
-- `GAME`: `REMOVE ladderId` (all linked games)
+- `GAME`: `REMOVE ladderId` / `ladderSeries` on **both** `metaGame#0#id` (in progress) and `metaGame#1#id` (completed) when still tagged
+- Dry-run reports `gamesDetachedActive`, `gamesDetachedCompleted`, `gamesAlreadyUntagged`, and **`orphanGameIds`** (no `GAME` at either leg — real problem rows)
 - `LADDERGAME`: batch-delete link rows per ladder
 - `LADDERPLAYER`: assign `rank` 1..N, `defenseStreak=0`, strip `points` / `lastDecayAt`
 - Clear `LADDERPOOL`, reset `LADDERPAIR` (recommended)
