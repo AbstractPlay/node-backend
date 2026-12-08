@@ -25,6 +25,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 - **Challenges:** **`open_challenge_counts`** omits the requester’s own open listings (banner hidden when only self-issued challenges exist).
 - **Ladders:** `ladderDecay` in-app notifications skip members who **`left`** the ladder (inactivity point decay unchanged).
+- **Ladders:** OGS game-end settlement merges per-player `LADDERPLAYER` updates (open-game decrement, defense streak, rank) so TransactWrite no longer fails on resign and other endings after the game row is already persisted.
 - **Ladders (OGS):** Pursuer at rank+1 can challenge when `incomingImmediateGames` is already 1 (stale counter from another member's open pursuer game); reserved slot uses pair-uniqueness only; general-slot create enforces total `maxDefenseSlots` in the transact condition; fixed pursuer `createLadderGame` DynamoDB `ValidationException` (unused `:genMax` / `:maxSlots` on immediate_below transact).
 
 ## [1.0.0-ci] - 2026-11-30
