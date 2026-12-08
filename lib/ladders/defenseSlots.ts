@@ -31,7 +31,10 @@ export function canOpenDefenseSlot(
   }
   const tuning = effectiveOgsLadderTuning();
   if (kind === 'immediate_below') {
-    return counters.incomingImmediateGames < 1;
+    // Reserved pursuer slot: eligibility is duplicate-pair + reach (checked elsewhere).
+    // Do not gate on incomingImmediateGames — an open game started when another member
+    // held rank+1 still increments that counter until settle.
+    return true;
   }
   const total = counters.incomingImmediateGames + counters.incomingGeneralGames;
   if (total >= tuning.maxDefenseSlots) {
