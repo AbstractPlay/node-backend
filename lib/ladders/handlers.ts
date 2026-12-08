@@ -25,6 +25,7 @@ import { effectiveLadderTuning } from './tuning.js';
 import { isOgsLadderRankMode } from './ladderRankMode.js';
 import { rankReachDefenderWindow } from './rankReach.js';
 import { effectiveOgsLadderTuning } from './ogsTuning.js';
+import { batchResolveLadderBoardDisplayNames } from './boardPlayerNames.js';
 
 function jsonOk(body: unknown): LambdaHttpResponse {
   return {
@@ -176,6 +177,15 @@ export async function handleGetLadder(
         ),
       };
     });
+  const displayNames = await batchResolveLadderBoardDisplayNames(
+    ddbDocClient,
+    tableName,
+    boardWithReach.map((row) => row.userid),
+  );
+  const boardWithNames = boardWithReach.map((row) => ({
+    ...row,
+    displayName: displayNames.get(row.userid),
+  }));
   return jsonOk({
     ladder: {
       ladderId: ladder.id,
@@ -187,7 +197,7 @@ export async function handleGetLadder(
       minActiveMembers: ladder.minActiveMembers,
       everActivated: ladder.everActivated,
     },
-    board: boardWithReach,
+    board: boardWithNames,
     viewer,
     comments,
     matchmaking,

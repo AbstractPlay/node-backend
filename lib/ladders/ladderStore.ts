@@ -13,6 +13,7 @@ import type {
   LadderViewerInfo,
 } from './types.js';
 import { ladderPlayerSk, ladderSeriesSk } from './keys.js';
+import { normalizeLadderPlayerRecord } from './normalizePlayerRecord.js';
 
 const TABLE = () => process.env.ABSTRACT_PLAY_TABLE!;
 
@@ -44,7 +45,9 @@ export async function queryLadderPlayers(ladderId: string): Promise<LadderPlayer
       ExclusiveStartKey: lastKey,
     }));
     if (result.Items) {
-      items.push(...result.Items as LadderPlayerRecord[]);
+      for (const raw of result.Items as LadderPlayerRecord[]) {
+        items.push(normalizeLadderPlayerRecord(raw));
+      }
     }
     lastKey = result.LastEvaluatedKey;
   } while (lastKey);
@@ -59,7 +62,8 @@ export async function getLadderPlayer(
     TableName: TABLE(),
     Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, userid) },
   }));
-  return result.Item as LadderPlayerRecord | undefined;
+  const item = result.Item as LadderPlayerRecord | undefined;
+  return item === undefined ? undefined : normalizeLadderPlayerRecord(item);
 }
 
 export async function listAllLadders(): Promise<LadderRecord[]> {
