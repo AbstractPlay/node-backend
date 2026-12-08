@@ -122,6 +122,8 @@ export type { GameEndKind };
 
 export type LadderBoardEntry = {
   userid: string;
+  /** Public display name from `USERS` / `BOT` at read time (for hub when `user_names` is filtered). */
+  displayName?: string;
   points: number;
   rank: number;
   activeLadderGameCount: number;
