@@ -11,6 +11,7 @@ import { rankLadderMembers } from './rank.js';
 import { ladderByUserPk } from './keys.js';
 import type { LadderPlayerRecord, LadderRecord } from './types.js';
 import { effectiveLadderTuning } from './tuning.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
 
 export type DashboardLadderMembership = {
   ladderId: string;
@@ -23,6 +24,8 @@ export type DashboardLadderMembership = {
   ladderStatus: LadderRecord['status'];
   viewerInPool: boolean;
   poolJoinEligible: boolean;
+  /** Present when the API stage uses OGS rank ladders (`LADDER_RANK_MODE=ogs`). */
+  rankMode?: 'ogs';
 };
 
 async function listLadderIdsForUser(
@@ -73,15 +76,18 @@ export async function resolveLadderMembershipsForDashboard(
     const allPlayers = await queryLadderPlayers(ladderId);
     const ranks = rankLadderMembers(allPlayers);
     const poolStatus = await getLadderPoolStatus(client, tableName, ladderId, userId);
-    const poolJoinEligible = await computePoolJoinEligible(
-      client,
-      tableName,
-      ladder,
-      player,
-      userId,
-      poolStatus.viewerInPool,
-      now,
-    );
+    const ogsMode = isOgsLadderRankMode();
+    const poolJoinEligible = ogsMode
+      ? false
+      : await computePoolJoinEligible(
+        client,
+        tableName,
+        ladder,
+        player,
+        userId,
+        poolStatus.viewerInPool,
+        now,
+      );
     memberships.push({
       ladderId,
       displayName: formatLadderDisplayName(ladder.metaGame, ladder.variants),
@@ -91,8 +97,9 @@ export async function resolveLadderMembershipsForDashboard(
       rank: ranks.get(userId) ?? 0,
       activeLadderGameCount: player.activeLadderGameCount ?? 0,
       ladderStatus: ladder.status,
-      viewerInPool: poolStatus.viewerInPool,
+      viewerInPool: ogsMode ? false : poolStatus.viewerInPool,
       poolJoinEligible,
+      ...(ogsMode ? { rankMode: 'ogs' as const } : {}),
     });
   }
   return memberships;
