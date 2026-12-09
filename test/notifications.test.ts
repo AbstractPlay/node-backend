@@ -319,6 +319,38 @@ test('tournamentEnd body carries tournament page link fields and optional winner
   assert.equal(item.body.winnerName, 'Alice');
 });
 
+test('ladderInvitation maps to ladderInvitation category', () => {
+  const item = buildNotificationItem(USER_ID, {
+    type: 'ladderInvitation',
+    ladderId: 'lad-1',
+    metaGame: 'go',
+    variants: [],
+    inviterId: 'u1',
+    inviterName: 'Alice',
+  });
+  assert.equal(inAppCategoryForBody(item.body), 'ladderInvitation');
+});
+
+test('tournamentInvitation carries series and signup ids', () => {
+  const item = buildNotificationItem(USER_ID, {
+    type: 'tournamentInvitation',
+    tournamentId: 'signup-1',
+    seriesKey: 'go#',
+    metaGame: 'go',
+    variants: [],
+    number: 4,
+    inviterId: 'u1',
+    inviterName: 'Alice',
+  });
+  assert.equal(item.body.type, 'tournamentInvitation');
+  if (item.body.type !== 'tournamentInvitation') {
+    return;
+  }
+  assert.equal(item.body.tournamentId, 'signup-1');
+  assert.equal(item.body.seriesKey, 'go#');
+  assert.equal(inAppCategoryForBody(item.body), 'tournamentInvitation');
+});
+
 test('eventInvitation body carries event page link fields', () => {
   const item = buildNotificationItem(USER_ID, {
     type: 'eventInvitation',

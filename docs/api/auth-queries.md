@@ -176,6 +176,7 @@ See [Player blocking](/backend/subsystems/player-blocking/).
 | `withdraw_tournament` | Leave tournament | `id` |
 | `end_tournament` | End tournament | `id` |
 | `submit_tournament_comment` | Tournament chat message (participants and admins) | `tournamentid`, `comment`, optional `metaGame` for archived lookup |
+| `invite_to_tournament` | In-app invite to open signup for the series (enrolled participants) | `id` (page tournament id), `inviteeId`; harassment limits return **409** with `inviteLimitCode`, `message`, `nextInviteAt` |
 
 ## Ladders
 
@@ -193,6 +194,7 @@ Player-created continuous delta ladders (one canonical ladder per meta + variant
 | `new_ladder_challenge` | Direct 2P rated challenge (`opponentId` or `nearestAnyway: true` when empty in-reach band) | `ladderId`, optional `opponentId`, `nearestAnyway`, `comment` |
 | `respond_ladder_challenge` | Accept/decline ladder challenge (accept uses `createLadderGame`; cap failure leaves challenge pending) | `id`, `metaGame`, `response`, optional `comment` |
 | `submit_ladder_comment` | Ladder hub chat (active members) | `ladderId`, `comment` |
+| `invite_to_ladder` | In-app invite to join ladder (active members) | `ladderId`, `inviteeId`; harassment **409** as `invite_to_tournament` |
 
 `me_dashboard` adds **`ladderMemberships`** (active only; each row includes `ladderStatus`, `viewerInPool`, `poolJoinEligible`), **`currentLadderGames`**, and **`ladderId`**, **`tournament`**, and **`event`** on each active game row when set on the game.
 

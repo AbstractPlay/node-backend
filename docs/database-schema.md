@@ -120,7 +120,7 @@ Most access patterns use `Query` on `pk` with optional `begins_with` on `sk`. Se
   - sk: `<epochMs>#<random>`
   - fields: `body` (typed JSON object), `expiresAt` (TTL seconds; 180 days on create, tightened to 30 days on first dashboard fetch)
   - no GSI
-  - `body.type` values: `gameStart`, `gameEnd`, `ratingChange`, `challengeIssued`, `challengeDeclined`, `challengeRevoked`, `eventInvitation`, `eventEnd`, `completedGameChat`, `tournamentChat`
+  - `body.type` values: `gameStart`, `gameEnd`, `ratingChange`, `challengeIssued`, `challengeDeclined`, `challengeRevoked`, `eventInvitation`, `ladderInvitation`, `tournamentInvitation`, `eventEnd`, `completedGameChat`, `tournamentChat`
   - `eventInvitation` is sent when an organizer saves the invite list on a moderated `ORGEVENT` (`event_update_invites`); not used for automated tournaments. Body includes `eventId`, `eventName`, `organizerId`, `organizerName`. Inspect rows with `scripts/dump-dashboard.mjs` `--include-notifications` (read-only; does not refresh TTL)
   - `eventEnd` is sent when an organizer closes an `ORGEVENT` (`event_close`, first close only). Body includes `eventId`, `eventName`, optional `winnerNames`. Email/push use `settings.all.notifications.eventEnd` (default on). In-app uses category `eventEnd`
 
@@ -143,6 +143,10 @@ Most access patterns use `Query` on `pk` with optional `begins_with` on `sk`. Se
 - **Auth write rate limits** — per-user (`sub`) counters at `authQuery` (no GSI)
   - pk: `RATELIMIT#auth#<scope>#<hashedSub>` (`scope` e.g. `auth_write_global`, `auth_write_move`, `auth_write_exploration`)
   - sk / fields: same window + `c` + `expiresAt` pattern as public read limits
+
+- **Competition invite anti-harassment** — per-pair / per-target / inbound counters (`lib/invites/harassmentLimits.ts`; not auth RPC scopes)
+  - pk: `RATELIMIT#invite_abuse#h1#<hash>`, `…#pair#<hash>`, `…#inbound#<hash>`
+  - sk: UTC day bucket `YYYY-MM-DD` for daily caps; `expiresAt` TTL on row
 
 ## Game lists
 
