@@ -65,12 +65,39 @@ export type LadderPlayerRecord = {
   lastLadderActivityAt: number;
   lastDecayAt?: number;
   activeLadderGameCount: number;
+  /** Integer rank 1..N when ladder has activated (OGS mode). */
+  rank?: number;
+  defenseStreak?: number;
+  incomingImmediateGames?: number;
+  incomingGeneralGames?: number;
   startingPoints: number;
   startingPointsSource: StartingPointsSource;
   startingRatingLabel?: string;
   startingRatingLow?: number;
   startingPointsRecordedAt: number;
   startingLadderStatus: LadderStatus;
+};
+
+export type LadderRankChangeRecord = {
+  userid: string;
+  rankBefore: number;
+  rankAfter: number;
+};
+
+export type LadderEventKind = 'join' | 'leave' | 'boot' | 'activated';
+
+export type LadderEventRecord = {
+  pk: 'LADDEREVENT';
+  sk: string;
+  ladderId: string;
+  at: number;
+  kind: LadderEventKind;
+  subjectUserid: string;
+  displayName?: string;
+  activeMemberCountAtEvent: number;
+  rankChanges?: LadderRankChangeRecord[];
+  gameId?: string;
+  reason?: string;
 };
 
 import type { GameEndKind } from '../gameEndMeta.js';
@@ -83,19 +110,33 @@ export type LadderGameRecord = {
   gameId: string;
   settled?: boolean;
   settledAt?: number;
+  challengerId?: string;
+  defenderId?: string;
+  defenseSlotKind?: 'immediate_below' | 'general_below';
+  movement?: string;
+  activeMemberCountAtSettle?: number;
+  rankChanges?: LadderRankChangeRecord[];
 } & Partial<LadderGameSnapshotAttrs>;
 
 export type { GameEndKind };
 
 export type LadderBoardEntry = {
   userid: string;
+  /** Public display name from `USERS` / `BOT` at read time (for hub when `user_names` is filtered). */
+  displayName?: string;
   points: number;
   rank: number;
   activeLadderGameCount: number;
+  defenseStreak?: number;
+  canChallenge?: boolean;
+  challengeBlockReason?: string;
 };
 
 export type LadderViewerInfo = {
   membershipStatus: LadderMembershipStatus;
   points: number;
   rank?: number;
+  defenseStreak?: number;
+  incomingImmediateGames?: number;
+  incomingGeneralGames?: number;
 };

@@ -18,6 +18,15 @@ import {
   enqueueLadderJoinNotification,
   enqueueLadderLeaveNotification,
 } from '../notifications.js';
+import {
+  ogsAppendJoinEvent,
+  ogsApplyLeaveCompaction,
+  ogsJoinRank,
+  ogsSeedRanksOnActivation,
+  ogsSetJoinRank,
+} from './membershipRank.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
+import { queryLadderPlayers } from './ladderStore.js';
 
 const TABLE = () => process.env.ABSTRACT_PLAY_TABLE!;
 
@@ -67,7 +76,8 @@ export async function joinLadderMembership(
     const wasInList = (ladder.activeMemberIds ?? []).includes(userid);
     const nextCount = wasInList ? ladder.activeMemberCount : ladder.activeMemberCount + 1;
     const nextIds = wasInList ? ladder.activeMemberIds : uniqueMemberIds(ladder.activeMemberIds ?? [], userid, true);
-    await applyLadderMemberCountUpdate(ladder, nextCount, nextIds);
+    await applyLadderMemberCountUpdate(ladder, nextCount, nextIds, userid);
+    await ogsAfterJoin(ladder, ladderId, userid, nextCount);
     await notifyLadderJoin(userid, ladder);
     return { ok: true };
   }
@@ -114,9 +124,28 @@ export async function joinLadderMembership(
 
   const nextCount = ladder.activeMemberCount + 1;
   const nextIds = uniqueMemberIds(ladder.activeMemberIds ?? [], userid, true);
-  await applyLadderMemberCountUpdate(ladder, nextCount, nextIds);
+  await applyLadderMemberCountUpdate(ladder, nextCount, nextIds, userid);
+  await ogsAfterJoin(ladder, ladderId, userid, nextCount);
   await notifyLadderJoin(userid, ladder);
   return { ok: true };
+}
+
+async function ogsAfterJoin(
+  ladderBeforeJoin: LadderRecord,
+  ladderId: string,
+  userid: string,
+  nextCount: number,
+): Promise<void> {
+  if (!isOgsLadderRankMode()) {
+    return;
+  }
+  if (ladderBeforeJoin.everActivated) {
+    const joinRank = ogsJoinRank(ladderBeforeJoin, nextCount);
+    if (joinRank !== undefined) {
+      await ogsSetJoinRank(ladderId, userid, joinRank);
+    }
+  }
+  await ogsAppendJoinEvent(ladderId, userid, nextCount);
 }
 
 async function notifyLadderJoin(userid: string, ladder: LadderRecord): Promise<void> {
@@ -149,6 +178,7 @@ async function applyLadderMemberCountUpdate(
   ladder: LadderRecord,
   activeMemberCount: number,
   activeMemberIds: string[],
+  _triggerUserid?: string,
 ): Promise<void> {
   const previousStatus = ladder.status;
   const nextStatus = computeLadderStatusAfterMemberChange({
@@ -170,6 +200,7 @@ async function applyLadderMemberCountUpdate(
       ':ea': everActivated,
     },
   }));
+  await ogsSeedRanksOnActivation(ladder.id, ladder.everActivated, everActivated);
 }
 
 export async function leaveLadderMembership(
@@ -184,10 +215,15 @@ export async function leaveLadderMembership(
     return { ok: false, message: 'Leave this ladder only when you have no active ladder games' };
   }
 
+  const membersBefore = await queryLadderPlayers(ladderId);
   const ladder = await getLadderRecord(ladderId);
   if (ladder === undefined) {
     return { ok: false, message: `Ladder ${ladderId} not found` };
   }
+
+  const nextCount = Math.max(0, ladder.activeMemberCount - 1);
+  const nextIds = uniqueMemberIds(ladder.activeMemberIds ?? [], userid, false);
+  await ogsApplyLeaveCompaction(ladderId, player, membersBefore, nextCount);
 
   await ddbDocClient.send(new UpdateCommand({
     TableName: TABLE(),
@@ -207,9 +243,6 @@ export async function leaveLadderMembership(
   }));
 
   await revokePendingLadderChallengesForUser(ddbDocClient, TABLE(), ladderId, userid);
-
-  const nextCount = Math.max(0, ladder.activeMemberCount - 1);
-  const nextIds = uniqueMemberIds(ladder.activeMemberIds ?? [], userid, false);
   await applyLadderMemberCountUpdate(ladder, nextCount, nextIds);
   await notifyLadderLeave(userid, ladder);
   return { ok: true };

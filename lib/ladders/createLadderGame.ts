@@ -18,6 +18,16 @@ import { getLadderRecord } from './ladderStore.js';
 import { ladderGameSk, ladderPlayerSk, ladderSeriesSk } from './keys.js';
 import { ladderPairOpenGameIncrementTransactItem } from './pairHistory.js';
 import { effectiveLadderTuning } from './tuning.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
+import type { DefenseSlotKind } from './defenseSlots.js';
+import { effectiveOgsLadderTuning } from './ogsTuning.js';
+
+export type CreateLadderGameOgsMeta = {
+  challengerId: string;
+  defenderId: string;
+  defenseSlotKind: DefenseSlotKind;
+};
+
 export type CreateLadderGameParams = {
   client: DynamoDBDocumentClient;
   tableName: string;
@@ -25,6 +35,7 @@ export type CreateLadderGameParams = {
   players: [TournamentPairingPlayer, TournamentPairingPlayer];
   gameId?: string;
   now?: number;
+  ogs?: CreateLadderGameOgsMeta;
 };
 
 export async function createLadderGame(params: CreateLadderGameParams): Promise<{ gameId: string }> {
@@ -41,7 +52,9 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
   if (ladder === undefined) {
     throw new Error(`Unknown ladder ${ladderId}`);
   }
+  const ogsMode = isOgsLadderRankMode() || params.ogs !== undefined;
   const maxGames = effectiveLadderTuning().maxConcurrentLadderGames;
+  const ogsTuning = effectiveOgsLadderTuning();
   const metaGame = ladder.metaGame;
   const variants = ladder.variants;
   const clockStart = AUTOMATED_TOURNAMENT_CLOCK_MAX;
@@ -91,33 +104,53 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
     ladderSeries: seriesKey,
   };
 
-  const ladderGameItem = {
+  const ogsMeta = params.ogs;
+  const ladderGameItem: Record<string, unknown> = {
     pk: 'LADDERGAME',
     sk: ladderGameSk(ladderId, gameId),
     ladderId,
     gameId,
     settled: false,
+    ...(ogsMeta !== undefined
+      ? {
+        challengerId: ogsMeta.challengerId,
+        defenderId: ogsMeta.defenderId,
+        defenseSlotKind: ogsMeta.defenseSlotKind,
+      }
+      : {}),
   };
 
+  const playerUpdates = ogsMode && ogsMeta !== undefined
+    ? ogsPlayerTransactUpdates(
+      tableName,
+      ladderId,
+      players,
+      ogsMeta,
+      ogsTuning.generalDefenseSlots,
+    )
+    : [
+      {
+        Update: {
+          TableName: tableName,
+          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, players[0].id) },
+          ConditionExpression: 'membershipStatus = :active AND activeLadderGameCount < :max',
+          UpdateExpression: 'ADD activeLadderGameCount :one',
+          ExpressionAttributeValues: { ':active': 'active', ':max': maxGames, ':one': 1 },
+        },
+      },
+      {
+        Update: {
+          TableName: tableName,
+          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, players[1].id) },
+          ConditionExpression: 'membershipStatus = :active AND activeLadderGameCount < :max',
+          UpdateExpression: 'ADD activeLadderGameCount :one',
+          ExpressionAttributeValues: { ':active': 'active', ':max': maxGames, ':one': 1 },
+        },
+      },
+    ];
+
   const transactItems = [
-    {
-      Update: {
-        TableName: tableName,
-        Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, players[0].id) },
-        ConditionExpression: 'membershipStatus = :active AND activeLadderGameCount < :max',
-        UpdateExpression: 'ADD activeLadderGameCount :one',
-        ExpressionAttributeValues: { ':active': 'active', ':max': maxGames, ':one': 1 },
-      },
-    },
-    {
-      Update: {
-        TableName: tableName,
-        Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, players[1].id) },
-        ConditionExpression: 'membershipStatus = :active AND activeLadderGameCount < :max',
-        UpdateExpression: 'ADD activeLadderGameCount :one',
-        ExpressionAttributeValues: { ':active': 'active', ':max': maxGames, ':one': 1 },
-      },
-    },
+    ...playerUpdates,
     {
       Put: {
         TableName: tableName,
@@ -150,6 +183,58 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
   });
 
   return { gameId };
+}
+
+function ogsPlayerTransactUpdates(
+  tableName: string,
+  ladderId: string,
+  players: [TournamentPairingPlayer, TournamentPairingPlayer],
+  ogs: CreateLadderGameOgsMeta,
+  generalSlots: number,
+): object[] {
+  const challengerSeat = players.findIndex((p) => p.id === ogs.challengerId);
+  const defenderSeat = players.findIndex((p) => p.id === ogs.defenderId);
+  if (challengerSeat < 0 || defenderSeat < 0) {
+    throw new Error('OGS ladder game players must include challenger and defender');
+  }
+  const challengerUpdate = {
+    Update: {
+      TableName: tableName,
+      Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, ogs.challengerId) },
+      ConditionExpression: 'membershipStatus = :active',
+      UpdateExpression: 'ADD activeLadderGameCount :one',
+      ExpressionAttributeValues: { ':active': 'active', ':one': 1 },
+    },
+  };
+  const isImmediate = ogs.defenseSlotKind === 'immediate_below';
+  const defenderCondition = isImmediate
+    ? 'membershipStatus = :active'
+    : 'membershipStatus = :active AND (attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames < :genMax) AND (if_not_exists(incomingImmediateGames, :zero) + if_not_exists(incomingGeneralGames, :zero) < :maxSlots)';
+  const defenderValues: Record<string, unknown> = isImmediate
+    ? { ':active': 'active', ':one': 1 }
+    : {
+      ':active': 'active',
+      ':one': 1,
+      ':zero': 0,
+      ':genMax': generalSlots,
+      ':maxSlots': effectiveOgsLadderTuning().maxDefenseSlots,
+    };
+  let defenderExpr = 'ADD activeLadderGameCount :one';
+  if (isImmediate) {
+    defenderExpr += ', incomingImmediateGames :one';
+  } else {
+    defenderExpr += ', incomingGeneralGames :one';
+  }
+  const defenderUpdate = {
+    Update: {
+      TableName: tableName,
+      Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, ogs.defenderId) },
+      ConditionExpression: defenderCondition,
+      UpdateExpression: defenderExpr,
+      ExpressionAttributeValues: defenderValues,
+    },
+  };
+  return [challengerUpdate, defenderUpdate];
 }
 
 /** Dequeue both players from pool (Phase 2); safe no-op if missing. */

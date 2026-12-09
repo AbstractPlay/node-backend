@@ -11,6 +11,7 @@ import {
   purgeCompletedGameDashboardIndexes,
   type GameRecord,
 } from './gameProjector.js';
+import { purgeLadderIndexesForAdminDeletedGame } from './ladders/adminDeleteLadderCleanup.js';
 import { unwatchGame } from './playerGameMarks.js';
 
 export type AdminDeleteGameSummary = {
@@ -37,6 +38,7 @@ type GameLike = {
   variants?: string[];
   noExplore?: boolean;
   gameStarted?: number;
+  ladderId?: string;
 };
 
 async function humanPlayerIds(
@@ -284,6 +286,20 @@ export async function adminDeleteGame(
 
   await deleteExplorations(client, tableName, game.id, cbit);
   deleted.push('explorations');
+
+  if (game.ladderId !== undefined && game.ladderId.length > 0) {
+    const seatIds = game.players.map((p) => p.id);
+    const { ladderGameRemoved } = await purgeLadderIndexesForAdminDeletedGame(
+      client,
+      tableName,
+      game.ladderId,
+      game.id,
+      seatIds,
+    );
+    if (ladderGameRemoved) {
+      deleted.push('laddergame');
+    }
+  }
 
   await client.send(new DeleteCommand({
     TableName: tableName,

@@ -2,6 +2,9 @@ import { GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { ddbDocClient } from '../ddb.js';
 import { formatLadderDisplayName } from './displayName.js';
 import { rankLadderMembers } from './rank.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
+import { sortByStoredRank, sortFormingPreview, usesIntegerRankLadder } from './rankBoard.js';
+import { canChallengeOpponentOgs } from './ogsEligibility.js';
 import type {
   LadderBoardEntry,
   LadderPlayerRecord,
@@ -10,6 +13,7 @@ import type {
   LadderViewerInfo,
 } from './types.js';
 import { ladderPlayerSk, ladderSeriesSk } from './keys.js';
+import { normalizeLadderPlayerRecord } from './normalizePlayerRecord.js';
 
 const TABLE = () => process.env.ABSTRACT_PLAY_TABLE!;
 
@@ -41,7 +45,9 @@ export async function queryLadderPlayers(ladderId: string): Promise<LadderPlayer
       ExclusiveStartKey: lastKey,
     }));
     if (result.Items) {
-      items.push(...result.Items as LadderPlayerRecord[]);
+      for (const raw of result.Items as LadderPlayerRecord[]) {
+        items.push(normalizeLadderPlayerRecord(raw));
+      }
     }
     lastKey = result.LastEvaluatedKey;
   } while (lastKey);
@@ -56,7 +62,8 @@ export async function getLadderPlayer(
     TableName: TABLE(),
     Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, userid) },
   }));
-  return result.Item as LadderPlayerRecord | undefined;
+  const item = result.Item as LadderPlayerRecord | undefined;
+  return item === undefined ? undefined : normalizeLadderPlayerRecord(item);
 }
 
 export async function listAllLadders(): Promise<LadderRecord[]> {
@@ -81,7 +88,11 @@ export async function listAllLadders(): Promise<LadderRecord[]> {
 export function buildLadderBoard(
   players: LadderPlayerRecord[],
   maxRows = 500,
+  opts?: { ladder?: LadderRecord; viewer?: LadderPlayerRecord },
 ): LadderBoardEntry[] {
+  if (isOgsLadderRankMode() && opts?.ladder !== undefined) {
+    return buildOgsLadderBoard(players, opts.ladder, opts.viewer, maxRows);
+  }
   const ranks = rankLadderMembers(players);
   const active = players.filter((p) => p.membershipStatus === 'active');
   const sorted = [...active].sort((a, b) => {
@@ -98,6 +109,41 @@ export function buildLadderBoard(
   }));
 }
 
+export function buildOgsLadderBoard(
+  players: LadderPlayerRecord[],
+  ladder: LadderRecord,
+  viewer: LadderPlayerRecord | undefined,
+  maxRows = 500,
+): LadderBoardEntry[] {
+  const active = players.filter((p) => p.membershipStatus === 'active');
+  const sorted = usesIntegerRankLadder(ladder)
+    ? sortByStoredRank(active)
+    : sortFormingPreview(active);
+  return sorted.slice(0, maxRows).map((p, index) => {
+    const rank = p.rank ?? index + 1;
+    let canChallenge: boolean | undefined;
+    let challengeBlockReason: string | undefined;
+    if (
+      viewer !== undefined
+      && viewer.membershipStatus === 'active'
+      && viewer.userid !== p.userid
+    ) {
+      const block = canChallengeOpponentOgs(ladder, viewer, p);
+      canChallenge = block === null;
+      challengeBlockReason = block ?? undefined;
+    }
+    return {
+      userid: p.userid,
+      points: p.points,
+      rank,
+      activeLadderGameCount: p.activeLadderGameCount ?? 0,
+      defenseStreak: p.defenseStreak,
+      canChallenge,
+      challengeBlockReason,
+    };
+  });
+}
+
 export function buildLadderViewer(
   players: LadderPlayerRecord[],
   viewerUserId: string | undefined,
@@ -108,6 +154,17 @@ export function buildLadderViewer(
   const row = players.find((p) => p.userid === viewerUserId);
   if (row === undefined) {
     return undefined;
+  }
+  if (isOgsLadderRankMode()) {
+    const rank = row.membershipStatus === 'active' ? row.rank : undefined;
+    return {
+      membershipStatus: row.membershipStatus,
+      points: row.points,
+      rank,
+      defenseStreak: row.defenseStreak,
+      incomingImmediateGames: row.incomingImmediateGames,
+      incomingGeneralGames: row.incomingGeneralGames,
+    };
   }
   const ranks = rankLadderMembers(players);
   const rank = row.membershipStatus === 'active' ? ranks.get(viewerUserId) : undefined;

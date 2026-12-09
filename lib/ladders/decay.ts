@@ -8,6 +8,7 @@ import type { VacationUserFields } from '../vacation/types.js';
 import { createNotification } from '../notifications.js';
 import { queryAllItems } from './dynamoPages.js';
 import type { LadderPlayerRecord, LadderRecord } from './types.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
 import { effectiveLadderTuning } from './tuning.js';
 
 export function utcDayStartMs(now: number): number {
@@ -126,6 +127,19 @@ export async function runLadderDecayPass(
   tableName: string,
   now = Date.now(),
 ): Promise<LadderDecayRunResult> {
+  if (isOgsLadderRankMode()) {
+    return {
+      playersRead: 0,
+      decayApplied: 0,
+      skippedLadderNotActive: 0,
+      skippedVacation: 0,
+      skippedNotIdle: 0,
+      skippedHasActiveGames: 0,
+      skippedAlreadyDecayedToday: 0,
+      skippedZeroPoints: 0,
+      notificationsSkippedLeftMembership: 0,
+    };
+  }
   const result: LadderDecayRunResult = {
     playersRead: 0,
     decayApplied: 0,

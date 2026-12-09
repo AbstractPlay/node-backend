@@ -3,6 +3,7 @@ import {
   computeDecayPoints,
   ladderAcceptsInactivityDecay,
   memberReceivesLadderDecayNotification,
+  runLadderDecayPass,
   utcDayStartMs,
 } from '../../lib/ladders/decay.js';
 import { ladderPlayerFixture, ladderRecordFixture } from '../fixtures/ladders.js';
@@ -28,5 +29,19 @@ describe('ladder decay helpers', () => {
     expect(computeDecayPoints(0, 0.005)).toBe(0);
     expect(computeDecayPoints(1000, 0.005)).toBe(995);
     expect(computeDecayPoints(1, 0.005)).toBe(0);
+  });
+
+  it('runLadderDecayPass no-ops when LADDER_RANK_MODE=ogs', async () => {
+    process.env.LADDER_RANK_MODE = 'ogs';
+    try {
+      const result = await runLadderDecayPass(
+        { send: async () => ({}) } as never,
+        'abstract-play-test',
+      );
+      expect(result.decayApplied).toBe(0);
+      expect(result.playersRead).toBe(0);
+    } finally {
+      delete process.env.LADDER_RANK_MODE;
+    }
   });
 });

@@ -15,6 +15,8 @@ Player-created **correspondence** ladders: one canonical board per meta game + v
 
 Correspondence challenges and async play are unchanged. Ladder games are tagged with `ladderId` on `GAME` and settled through `applyLadderGameEnd` on decisive game end.
 
+**Planned rank-ladder redesign** (ops runbook, rollover, RPC inventory): [/backend/ops/ladder-rank-rollover/](/backend/ops/ladder-rank-rollover/).
+
 ## Record types
 
 See [Database schema](/backend/database-schema/) (Ladders section). Main families:
@@ -39,7 +41,7 @@ See [Database schema](/backend/database-schema/) (Ladders section). Main familie
 3. **Play** — `join_ladder_pool`, `new_ladder_challenge` + `respond_ladder_challenge`, or pool pairing creates rated games via `createLadderGame`.
 4. **Settle** — On win/loss/draw end, `runLadderGameEndHook` updates points (draw: no Δ), decrements active counts, writes an **outcome snapshot** on the `LADDERGAME` row, and enqueues `ladderPointsChange` when Δ ≠ 0.
 5. **Activity** — `get_ladder_activity` (public + auth) queries all `LADDERGAME` links for a board, BatchGets live `GAME` rows for unsettled links, and returns last **30 days** of settled snapshots (cap 500). Run `npm run backfill-ladder-game-snapshots` for rows settled before snapshot writes shipped.
-6. **Decay** — Daily `ladder-decay` cron applies inactivity decay on **`active`** ladders only (not `forming` or `suspended`). `ladderDecay` notifications go to **`active`** members only (`membershipStatus: left` still decays silently).
+6. **Decay (point ladder only)** — On the legacy **points** model, inactivity decay ran via the daily `ladder-decay` cron (removed from the crons stack once boards use **OGS rank** mode). With `LADDER_RANK_MODE=ogs`, ranks replace points; decay is not used. See [Ladder rank rollover](/backend/ops/ladder-rank-rollover/).
 
 ## Point deltas
 
@@ -75,7 +77,7 @@ Clients use `watchLadders` (see [WebSockets](/backend/subsystems/websockets/)) f
 | `ladderJoin` / `ladderLeave` | Member joins or leaves (`join_ladder` / `leave_ladder`) |
 | `ladderPointsChange` | Decisive settlement (`applyLadderGameEnd`); prefs `ladderPointsGain` / `ladderPointsLoss` |
 | `ladderChat` | `submit_ladder_comment` |
-| `ladderDecay` | Daily decay cron (active membership only; left members decay without notify) |
+| `ladderDecay` | Legacy point-ladder daily decay (cron removed under OGS rank mode) |
 
 Details: [Notifications](/backend/subsystems/notifications/).
 
@@ -83,7 +85,6 @@ Details: [Notifications](/backend/subsystems/notifications/).
 
 | Cron | Schedule (UTC) | Role |
 |------|----------------|------|
-| `ladder-decay` | 00:00 daily | Inactivity decay + notify |
 | `ladder-reconcile-counts` | 00:01 daily | Fix `activeLadderGameCount` drift; ops S3 reports |
 
 See [Live crons](/crons/live-crons/) and `crons/docs/functions.md`.

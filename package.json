@@ -74,6 +74,7 @@
     "replay-ladder-member": "tsx scripts/replay-ladder-member.mjs",
     "reconcile-ladder-active-counts": "tsx scripts/reconcile-ladder-active-counts.ts",
     "strip-ladder-tuning": "tsx scripts/strip-ladder-tuning.mjs",
+    "migrate-ladder-ogs-reset": "tsx scripts/migrate-ladder-ogs-reset.ts",
     "reconcile-tournament-by-user": "tsx scripts/reconcile-tournament-by-user.mjs",
     "unblock-stuck-tournaments": "tsx scripts/unblock-stuck-tournaments.mjs",
     "repair-tournament-duplicate-pairing": "tsx scripts/repair-tournament-duplicate-pairing.mjs",

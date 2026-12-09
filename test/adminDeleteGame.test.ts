@@ -41,10 +41,35 @@ function makeStoreClient(store: Store): DynamoDBDocumentClient {
         const key = input.Key as { pk: string; sk: string };
         const existing = store.get(storeKey(key.pk, key.sk)) ?? { pk: key.pk, sk: key.sk };
         const values = input.ExpressionAttributeValues as Record<string, number>;
-        if (input.UpdateExpression && String(input.UpdateExpression).includes('currentgames')) {
+        const expr = String(input.UpdateExpression ?? '');
+        if (expr.includes('currentgames')) {
           existing.currentgames = (existing.currentgames as number ?? 0) + (values[':cg'] ?? 0);
         }
+        if (expr.includes('activeLadderGameCount') && values[':neg'] !== undefined) {
+          existing.activeLadderGameCount = Math.max(
+            0,
+            (existing.activeLadderGameCount as number ?? 0) + values[':neg'],
+          );
+        }
         store.set(storeKey(key.pk, key.sk), existing);
+        return {};
+      }
+      if (command.constructor.name === 'TransactWriteCommand') {
+        const items = input.TransactItems as { Update?: { Key: { pk: string; sk: string }; ExpressionAttributeValues?: Record<string, number> } }[];
+        for (const item of items) {
+          if (item.Update) {
+            const key = item.Update.Key;
+            const existing = store.get(storeKey(key.pk, key.sk)) ?? { pk: key.pk, sk: key.sk };
+            const values = item.Update.ExpressionAttributeValues ?? {};
+            if (values[':neg'] !== undefined && existing.openLadderGameCount !== undefined) {
+              existing.openLadderGameCount = Math.max(
+                0,
+                (existing.openLadderGameCount as number) + values[':neg'],
+              );
+            }
+            store.set(storeKey(key.pk, key.sk), existing);
+          }
+        }
         return {};
       }
       throw new Error(`Unhandled command ${command.constructor.name}`);
@@ -136,6 +161,51 @@ describe('adminDeleteGame', () => {
     assert.equal(store.has(storeKey('GAMECOMMENTS', GAME_ID)), false);
     const counts = store.get(storeKey(`METAGAMES#${META}`, 'COUNTS'));
     assert.equal(counts?.currentgames, 0);
+  });
+
+  it('removes unsettled LADDERGAME and decrements ladder player counters', async () => {
+    const store: Store = new Map();
+    const LADDER_ID = 'ladder-1';
+    seedActiveGame(store);
+    const game = store.get(storeKey('GAME', `${META}#0#${GAME_ID}`))!;
+    game.ladderId = LADDER_ID;
+    store.set(storeKey('GAME', `${META}#0#${GAME_ID}`), game);
+    store.set(storeKey('LADDERGAME', `${LADDER_ID}#${GAME_ID}`), {
+      pk: 'LADDERGAME',
+      sk: `${LADDER_ID}#${GAME_ID}`,
+      ladderId: LADDER_ID,
+      gameId: GAME_ID,
+      settled: false,
+    });
+    store.set(storeKey('LADDERPLAYER', `${LADDER_ID}#${P1}`), {
+      pk: 'LADDERPLAYER',
+      sk: `${LADDER_ID}#${P1}`,
+      activeLadderGameCount: 2,
+    });
+    store.set(storeKey('LADDERPLAYER', `${LADDER_ID}#${P2}`), {
+      pk: 'LADDERPLAYER',
+      sk: `${LADDER_ID}#${P2}`,
+      activeLadderGameCount: 1,
+    });
+    store.set(storeKey('LADDERPAIR', `${LADDER_ID}#${P1}#${P2}`), {
+      pk: 'LADDERPAIR',
+      sk: `${LADDER_ID}#${P1}#${P2}`,
+      openLadderGameCount: 1,
+    });
+    const client = makeStoreClient(store);
+
+    const result = await adminDeleteGame(client, TABLE, META, GAME_ID, 0);
+
+    assert.ok(result.deleted.includes('laddergame'));
+    assert.equal(store.has(storeKey('LADDERGAME', `${LADDER_ID}#${GAME_ID}`)), false);
+    assert.equal(
+      (store.get(storeKey('LADDERPLAYER', `${LADDER_ID}#${P1}`)) as { activeLadderGameCount: number }).activeLadderGameCount,
+      1,
+    );
+    assert.equal(
+      (store.get(storeKey('LADDERPAIR', `${LADDER_ID}#${P1}#${P2}`)) as { openLadderGameCount: number }).openLadderGameCount,
+      0,
+    );
   });
 
   it('loadGameForAdminDelete falls back to the other cbit', async () => {

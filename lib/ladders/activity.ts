@@ -13,7 +13,9 @@ import {
   ladderGameRecordHasSnapshot,
   type LadderGameSnapshotAttrs,
 } from './outcomeSnapshot.js';
-import type { LadderGameRecord } from './types.js';
+import { queryLadderEvents } from './ladderEventLog.js';
+import { isOgsLadderRankMode } from './ladderRankMode.js';
+import type { LadderEventKind, LadderGameRecord, LadderRankChangeRecord } from './types.js';
 
 export const LADDER_ACTIVITY_WINDOW_DAYS = 30;
 export const LADDER_ACTIVITY_OUTCOMES_CAP = 500;
@@ -24,12 +26,23 @@ export type LadderActivityOutcome =
   | ({ gameId: string; settledAt: number; snapshotComplete: true } & LadderGameSnapshotAttrs)
   | { gameId: string; settledAt: number; snapshotComplete: false };
 
+export type LadderActivityMembershipEvent = {
+  at: number;
+  kind: LadderEventKind;
+  subjectUserid: string;
+  activeMemberCountAtEvent: number;
+  rankChanges?: LadderRankChangeRecord[];
+  gameId?: string;
+  reason?: string;
+};
+
 export type LadderActivityResponse = {
   ladderId: string;
   metaGame: string;
   windowDays: number;
   activeGames: LadderActivityActiveGame[];
   outcomes: LadderActivityOutcome[];
+  membershipEvents: LadderActivityMembershipEvent[];
 };
 
 function mapSettledRowToOutcome(row: LadderGameRecord): LadderActivityOutcome | undefined {
@@ -113,11 +126,28 @@ export async function getLadderActivityData(
 
   activeGames.sort((a, b) => (b.lastMoveTime ?? 0) - (a.lastMoveTime ?? 0));
 
+  let membershipEvents: LadderActivityMembershipEvent[] = [];
+  if (isOgsLadderRankMode()) {
+    const events = await queryLadderEvents(ddbDocClient, tableName, ladderId, cutoff);
+    membershipEvents = events.map((e) => ({
+      at: e.at,
+      kind: e.kind,
+      subjectUserid: e.subjectUserid,
+      activeMemberCountAtEvent: e.activeMemberCountAtEvent,
+      ...(e.rankChanges !== undefined && e.rankChanges.length > 0
+        ? { rankChanges: e.rankChanges }
+        : {}),
+      ...(e.gameId !== undefined ? { gameId: e.gameId } : {}),
+      ...(e.reason !== undefined ? { reason: e.reason } : {}),
+    }));
+  }
+
   return {
     ladderId,
     metaGame,
     windowDays: LADDER_ACTIVITY_WINDOW_DAYS,
     activeGames,
     outcomes: outcomesClean,
+    membershipEvents,
   };
 }
