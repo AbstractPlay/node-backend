@@ -202,7 +202,14 @@ async function migrateOneLadder(
 
       let expr = parts.join(', ');
       if (removes.length > 0) {
-        expr += ` REMOVE ${removes.join(', ')}`;
+        const removeExprs = removes.map((attr) => {
+          if (attr === 'rank') {
+            names['#rank'] = 'rank';
+            return '#rank';
+          }
+          return attr;
+        });
+        expr += ` REMOVE ${removeExprs.join(', ')}`;
       }
 
       await client.send(new UpdateCommand({

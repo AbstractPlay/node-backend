@@ -17,13 +17,13 @@ params:
     opsAlertEmail: ${env:OPS_ALERT_EMAIL, ''}
 
 custom:
-  # OGS rank ladder (see docs/ops/ladder-rank-rollover.md). Set prod ladderChallengesFrozen false after rollover + front deploy (T7).
+  # OGS rank ladder (see docs/ops/ladder-rank-rollover.md).
   ladderRankMode:
     dev: ogs
     prod: ogs
   ladderChallengesFrozen:
-    dev: true
-    prod: true
+    dev: false
+    prod: false
   scheduleEnabled:
     prod: true
     dev: false
