@@ -42,3 +42,47 @@ export function canOpenDefenseSlot(
   }
   return counters.incomingGeneralGames < tuning.generalDefenseSlots;
 }
+
+/**
+ * DynamoDB ConditionExpression for incrementing `incomingGeneralGames` on settle-cap re-check.
+ * ConditionExpression cannot use `+`; equivalent to `imm + gen < maxDefenseSlots` with `gen < generalDefenseSlots`.
+ */
+export function ogsGeneralBelowDefenderTransactCondition(): string {
+  return [
+    'membershipStatus = :active',
+    '(attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames < :genMax)',
+    '(',
+    'attribute_not_exists(incomingImmediateGames)',
+    'OR incomingImmediateGames < :immBelowMax',
+    'OR (incomingImmediateGames = :immAtGenZeroCap AND (attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames = :zero))',
+    ')',
+  ].join(' AND ');
+}
+
+export function ogsGeneralBelowDefenderTransactValues(
+  generalDefenseSlots: number,
+  maxDefenseSlots: number,
+): Record<string, number | string> {
+  const immAtGenZeroCap = maxDefenseSlots - 1;
+  return {
+    ':active': 'active',
+    ':zero': 0,
+    ':genMax': generalDefenseSlots,
+    ':immBelowMax': immAtGenZeroCap,
+    ':immAtGenZeroCap': immAtGenZeroCap,
+  };
+}
+
+/** Mirrors ogsGeneralBelowDefenderTransactCondition for tests (pre-increment counters). */
+export function generalBelowDefenseTransactWouldPermit(
+  counters: DefenderSlotCounters,
+  generalDefenseSlots: number,
+  maxDefenseSlots: number,
+): boolean {
+  const imm = counters.incomingImmediateGames ?? 0;
+  const gen = counters.incomingGeneralGames ?? 0;
+  if (gen >= generalDefenseSlots) {
+    return false;
+  }
+  return imm + gen < maxDefenseSlots;
+}

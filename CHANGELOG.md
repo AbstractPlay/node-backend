@@ -22,6 +22,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Fixed
 
+- **Ladders:** OGS **`general_below`** challenges no longer fail at `createLadderGame` with a DynamoDB `ValidationException` on defender `ConditionExpression` (addition is invalid in conditions).
 - **Challenges:** **`open_challenge_counts`** omits the requester’s own open listings (banner hidden when only self-issued challenges exist).
 
 ## [1.0.0-ci] - 2026-11-30
