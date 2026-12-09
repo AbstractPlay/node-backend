@@ -16,18 +16,13 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Changed
 
-- **Ladders:** **Prod rollover** — `serverless.yml` sets `LADDER_RANK_MODE=ogs` and `LADDER_CHALLENGES_FROZEN` on dev and prod until post-migrate deploy (T7); per-stage `ladderChallengesFrozen` custom keys.
-- **Ladders:** **OGS rank mode** on **dev** (`LADDER_RANK_MODE=ogs`; prod enabled at rollover) — integer ranks, leapfrog settlement, defense slots, auto-start challenges, `canChallenge` on `get_ladder`, `get_ladder_activity.membershipEvents`, in-app `ladderRankChange` / `ladderBoot`; `me_dashboard.ladderMemberships.rankMode` (`ogs`) when flag set (pool fields suppressed for front); point-decay cron removed from crons stack; `npm run migrate-ladder-ogs-reset` for dev/prod turnover (detach `#0#`/`#1#`, report true `orphanGameIds`); admin hard-delete removes `LADDERGAME` and open-game counters; fixed OGS `new_ladder_challenge` transact (unused `:maxSlots` DynamoDB value); `ladder-dev-smoke` picks a reachable challenger/opponent pair; point-decay library no-op when OGS flag is set on API. Platform point ladder unchanged when flag unset. Ops: [ladder rank rollover](/backend/ops/ladder-rank-rollover/).
-- **Ladders:** Platform tuning **`B` 17**, **`K` 0.001**, inactivity decay after **45** idle days at **0.4%/day** (`lossFraction` 0.8 unchanged) — read from `effectiveLadderTuning()` in code (not stored per `LADDER` row). Ops: `npm run strip-ladder-tuning` removes legacy row `tuning` maps.
+- **Ladders:** Correspondence ladders use **OGS-style ordered ranks** instead of continuous points on dev and prod (`LADDER_RANK_MODE=ogs`): integer standings, leapfrog settlement, defense slots and streak, rank-based challenge reach, and ladder challenges that **auto-start** (no match pool or separate accept step); `get_ladder`, `get_ladder_activity`, and dashboard memberships expose `rankMode: ogs`; in-app `ladderRankChange` and `ladderBoot` notifications; **`ladder-decay`** removed from the crons stack; one-time **`migrate-ladder-ogs-reset`** re-seeded prod boards after rollover. Ops: [ladder rank rollover](/backend/ops/ladder-rank-rollover/).
 - **Games:** `submit_move` flushes DynamoDB side effects (`Promise.all`) before **`realPingBot`** so bot turn enqueue does not block persistence.
 - **Ops:** Prod CloudWatch rate-limit alarm targets **`auth_query_rate_limited`** on `authQuery` (≥ **5** / 5 minutes → ops SNS) for authenticated gameplay throttles; removed **`public_query_rate_limited`** alarm (`user_names` scrapes stay rate-limited but no longer page ops).
 
 ### Fixed
 
 - **Challenges:** **`open_challenge_counts`** omits the requester’s own open listings (banner hidden when only self-issued challenges exist).
-- **Ladders:** `ladderDecay` in-app notifications skip members who **`left`** the ladder (inactivity point decay unchanged).
-- **Ladders:** OGS game-end settlement merges per-player `LADDERPLAYER` updates (open-game decrement, defense streak, rank) so TransactWrite no longer fails on resign and other endings after the game row is already persisted.
-- **Ladders (OGS):** Pursuer at rank+1 can challenge when `incomingImmediateGames` is already 1 (stale counter from another member's open pursuer game); reserved slot uses pair-uniqueness only; general-slot create enforces total `maxDefenseSlots` in the transact condition; fixed pursuer `createLadderGame` DynamoDB `ValidationException` (unused `:genMax` / `:maxSlots` on immediate_below transact).
 
 ## [1.0.0-ci] - 2026-11-30
 
