@@ -6,6 +6,7 @@ import {
   withdrawTournament,
 } from '../../../lib/tournaments/authHandlers.js';
 import { submitTournamentComment } from '../../../lib/tournaments/tournamentComments.js';
+import { handleInviteToTournament } from '../../../lib/invites/handlers.js';
 import { bindAuth } from './shared.js';
 
 export const tournamentsAuthRoutes: Record<string, AuthRouteHandler> = {
@@ -14,4 +15,5 @@ export const tournamentsAuthRoutes: Record<string, AuthRouteHandler> = {
   withdraw_tournament: bindAuth(withdrawTournament),
   end_tournament: bindAuth(endATournament),
   submit_tournament_comment: bindAuth(submitTournamentComment),
+  invite_to_tournament: bindAuth(handleInviteToTournament),
 };

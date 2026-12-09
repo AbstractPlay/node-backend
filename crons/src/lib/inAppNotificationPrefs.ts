@@ -4,6 +4,8 @@ export type InAppNotificationCategory =
     | "gameEnd"
     | "ratingChange"
     | "eventInvitation"
+    | "ladderInvitation"
+    | "tournamentInvitation"
     | "eventEnd"
     | "completedGameChat"
     | "tournamentChat"

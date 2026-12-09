@@ -11,6 +11,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Added
 
+- **Ladders / tournaments:** Auth **`invite_to_ladder`** and **`invite_to_tournament`** — member/participant in-app invitations (`ladderInvitation` / `tournamentInvitation` notifications); tournament links resolve to open series signup; harassment caps return **409** with `inviteLimitCode` and `nextInviteAt`; blocked invitee gets silent success.
 - **Challenges:** Auth **`open_challenge_counts`** — joinable open-challenge counts for one metaGame (optional `numPlayers` + `variants`; excludes requester’s own listings; filters blocked issuers) for new-challenge matchmaking UI.
 - **Games:** Correspondence **`submit_move`** observability — structured **`submitMoveTiming`** logs, CloudWatch metric **`SubmitMoveProcessingMs`** (`AbstractPlay/Correspondence`), and prod ops dashboard via **`npm run apply-submit-move-dashboard`** (`abstractplay-submit-move-prod`).
 
