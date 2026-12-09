@@ -19,7 +19,11 @@ import { ladderGameSk, ladderPlayerSk, ladderSeriesSk } from './keys.js';
 import { ladderPairOpenGameIncrementTransactItem } from './pairHistory.js';
 import { effectiveLadderTuning } from './tuning.js';
 import { isOgsLadderRankMode } from './ladderRankMode.js';
-import type { DefenseSlotKind } from './defenseSlots.js';
+import {
+  ogsGeneralBelowDefenderTransactCondition,
+  ogsGeneralBelowDefenderTransactValues,
+  type DefenseSlotKind,
+} from './defenseSlots.js';
 import { effectiveOgsLadderTuning } from './ogsTuning.js';
 
 export type CreateLadderGameOgsMeta = {
@@ -207,17 +211,15 @@ function ogsPlayerTransactUpdates(
     },
   };
   const isImmediate = ogs.defenseSlotKind === 'immediate_below';
+  const ogsTuningMaxSlots = effectiveOgsLadderTuning().maxDefenseSlots;
   const defenderCondition = isImmediate
     ? 'membershipStatus = :active'
-    : 'membershipStatus = :active AND (attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames < :genMax) AND (if_not_exists(incomingImmediateGames, :zero) + if_not_exists(incomingGeneralGames, :zero) < :maxSlots)';
+    : ogsGeneralBelowDefenderTransactCondition();
   const defenderValues: Record<string, unknown> = isImmediate
     ? { ':active': 'active', ':one': 1 }
     : {
-      ':active': 'active',
+      ...ogsGeneralBelowDefenderTransactValues(generalSlots, ogsTuningMaxSlots),
       ':one': 1,
-      ':zero': 0,
-      ':genMax': generalSlots,
-      ':maxSlots': effectiveOgsLadderTuning().maxDefenseSlots,
     };
   let defenderExpr = 'ADD activeLadderGameCount :one';
   if (isImmediate) {

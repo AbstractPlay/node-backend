@@ -26,6 +26,10 @@ import { isOgsLadderRankMode } from './ladderRankMode.js';
 import { rankReachDefenderWindow } from './rankReach.js';
 import { effectiveOgsLadderTuning } from './ogsTuning.js';
 import { batchResolveLadderBoardDisplayNames } from './boardPlayerNames.js';
+import {
+  batchOpenLadderGamesBetweenViewerAndOpponents,
+  ogsBoardBlockOpenGamesBetweenViewer,
+} from './ogsBoardEligibility.js';
 
 function jsonOk(body: unknown): LambdaHttpResponse {
   return {
@@ -109,14 +113,35 @@ export async function handleGetLadder(
     return formatReturnError(`Ladder ${pars.ladderId} not found`);
   }
   const players = await queryLadderPlayers(pars.ladderId);
+  const tableName = process.env.ABSTRACT_PLAY_TABLE!;
   const viewerRow = viewerUserId
     ? players.find((p) => p.userid === viewerUserId)
     : undefined;
-  const board = buildLadderBoard(players, 500, { ladder, viewer: viewerRow });
+  let board = buildLadderBoard(players, 500, { ladder, viewer: viewerRow });
+  if (
+    isOgsLadderRankMode()
+    && viewerUserId !== undefined
+    && viewerRow?.membershipStatus === 'active'
+  ) {
+    const opponentIds = board
+      .filter((row) => row.userid !== viewerUserId)
+      .map((row) => row.userid);
+    const openByOpponent = await batchOpenLadderGamesBetweenViewerAndOpponents(
+      ddbDocClient,
+      tableName,
+      pars.ladderId!,
+      viewerUserId,
+      opponentIds,
+    );
+    board = ogsBoardBlockOpenGamesBetweenViewer(
+      board,
+      viewerUserId,
+      openByOpponent,
+    );
+  }
   const viewer = buildLadderViewer(players, viewerUserId);
   const comments = await getLadderCommentsItem(pars.ladderId);
   const now = Date.now();
-  const tableName = process.env.ABSTRACT_PLAY_TABLE!;
   const activeMembers = players.filter(p => p.membershipStatus === 'active');
   let matchmaking: Record<string, unknown> = {};
   if (isOgsLadderRankMode()) {
