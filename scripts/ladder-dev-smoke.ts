@@ -148,6 +148,7 @@ async function main() {
     }));
   }
 
+  let challengesFrozen = false;
   if (!skipMatchmaking && ogsMode) {
     results.push(await step('new_ladder_challenge — auto-start gameId (reachable pair)', async () => {
       const errors: string[] = [];
@@ -176,26 +177,42 @@ async function main() {
             assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId');
             return;
           }
-          errors.push(`${key}→${target.userid}: ${r.message ?? 'failed'}`);
+          const msg = r.message ?? 'failed';
+          if (msg.toLowerCase().includes('frozen')) {
+            challengesFrozen = true;
+            return;
+          }
+          errors.push(`${key}→${target.userid}: ${msg}`);
         }
       }
       throw new Error(errors.length > 0 ? errors.join('; ') : 'no canChallenge targets on dev board');
     }));
 
-    const issuerKey = challengeIssuerKey!;
-    const issuerId = manifest.players[issuerKey]?.userId!;
-    const opponentId = challengeOpponentId!;
+    if (challengesFrozen) {
+      results.push(await step('new_ladder_challenge — frozen (rollover window)', async () => {
+        const r = await authQueryAsPlayer(manifest, 't1', 'new_ladder_challenge', {
+          ladderId,
+          opponentId: manifest.players.me?.userId ?? manifest.players.t1?.userId!,
+          comment: 'ladder-dev-smoke-frozen-check',
+        });
+        expectQueryError(r, 'frozen');
+      }));
+    } else {
+      const issuerKey = challengeIssuerKey!;
+      const issuerId = manifest.players[issuerKey]?.userId!;
+      const opponentId = challengeOpponentId!;
 
-    results.push(await step('get_ladder — active game counts bumped after challenge', async () => {
-      assert(challengeIssuerKey !== undefined, 'challenge must succeed before count check');
-      const r = await authQueryAsPlayer(manifest, issuerKey, 'get_ladder', { ladderId });
-      assert(r.ok, !r.ok ? r.message : 'get_ladder failed');
-      const data = r.data as { board?: { userid: string; activeLadderGameCount?: number }[] };
-      const issuerRow = data.board?.find((row) => row.userid === issuerId);
-      const oppRow = data.board?.find((row) => row.userid === opponentId);
-      assert((issuerRow?.activeLadderGameCount ?? 0) >= 1, 'issuer activeLadderGameCount');
-      assert((oppRow?.activeLadderGameCount ?? 0) >= 1, 'opponent activeLadderGameCount');
-    }));
+      results.push(await step('get_ladder — active game counts bumped after challenge', async () => {
+        assert(challengeIssuerKey !== undefined, 'challenge must succeed before count check');
+        const r = await authQueryAsPlayer(manifest, issuerKey, 'get_ladder', { ladderId });
+        assert(r.ok, !r.ok ? r.message : 'get_ladder failed');
+        const data = r.data as { board?: { userid: string; activeLadderGameCount?: number }[] };
+        const issuerRow = data.board?.find((row) => row.userid === issuerId);
+        const oppRow = data.board?.find((row) => row.userid === opponentId);
+        assert((issuerRow?.activeLadderGameCount ?? 0) >= 1, 'issuer activeLadderGameCount');
+        assert((oppRow?.activeLadderGameCount ?? 0) >= 1, 'opponent activeLadderGameCount');
+      }));
+    }
   }
 
   const failed = results.filter((r) => !r.ok);

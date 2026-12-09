@@ -17,10 +17,13 @@ params:
     opsAlertEmail: ${env:OPS_ALERT_EMAIL, ''}
 
 custom:
-  # Dev-only OGS rank ladder until prod rollover (see docs/ops/ladder-rank-rollover.md).
+  # OGS rank ladder (see docs/ops/ladder-rank-rollover.md). Set prod ladderChallengesFrozen false after rollover + front deploy (T7).
   ladderRankMode:
     dev: ogs
-    prod: ''
+    prod: ogs
+  ladderChallengesFrozen:
+    dev: true
+    prod: true
   scheduleEnabled:
     prod: true
     dev: false
@@ -175,7 +178,7 @@ provider:
       fullExecutionData: false
   environment:
     LADDER_RANK_MODE: ${self:custom.ladderRankMode.${self:provider.stage}}
-    LADDER_CHALLENGES_FROZEN: 'false'
+    LADDER_CHALLENGES_FROZEN: ${self:custom.ladderChallengesFrozen.${self:provider.stage}}
     ABSTRACT_PLAY_TABLE: abstract-play-${self:provider.stage}
     FEEDBACK_TABLE: abstract-play-feedback-${self:provider.stage}
     FEEDBACK_ATTACHMENTS_BUCKET: ap-feedback-attachments-${self:provider.stage}
