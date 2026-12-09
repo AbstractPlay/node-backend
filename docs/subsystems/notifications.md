@@ -53,6 +53,8 @@ Users control which in-app categories are created via `settings.all.inAppNotific
 | `gameEnd` | `gameEnd` |
 | `ratingChange` | `ratingChange` (crons daily batch) |
 | `eventInvitation` | `eventInvitation` |
+| `ladderInvitation` | `ladderInvitation` (`invite_to_ladder`) |
+| `tournamentInvitation` | `tournamentInvitation` (`invite_to_tournament`) |
 | `completedGameChat` | `completedGameChat` |
 | `tournamentChat` | `tournamentChat` |
 | `tournamentStart` | `tournamentStart` (crons `starttournaments`) |
@@ -111,8 +113,11 @@ Realtime Elo at game end was removed in Phase 4. `ratingChange` rows are now wri
 Implementation: crons `rating-change-notifications` Lambda ([`crons/src/functions/rating-change-notifications.ts`](../../crons/src/functions/rating-change-notifications.ts)) and [`crons/src/lib/ratingChangeNotifications.ts`](../../crons/src/lib/ratingChangeNotifications.ts).
 
 | `eventInvitation` | Organizer saves invite list on moderated event | `{organizerName} has invited you to the event` with event name linking to `/event/{eventId}` |
+| `ladderInvitation` | Active member `invite_to_ladder` | Inviter name + ladder link (`ladderId` in body) |
+| `tournamentInvitation` | Enrolled player `invite_to_tournament` | Inviter name + link to open signup `tournamentId`; `seriesKey` for dedup |
 
-**Event invitations** apply only to human-moderated [organized events](/backend/subsystems/events/) (`ORGEVENT`) updated through `event_update_invites`. Each save notifies newly added invitees and any existing invitee who does not yet have an active `eventInvitation` for that event (for example, invited before this feature shipped). Re-saving an unchanged invite list does not duplicate notifications. Automated tournament sign-up does not use this path.
+**Event invitations** apply only to human-moderated [organized events](/backend/subsystems/events/) (`ORGEVENT`) updated through `event_update_invites`.
+**Competition invitations** are one-off nudges from `invite_to_ladder` / `invite_to_tournament` (harassment caps return 409 with `inviteLimitCode` and `nextInviteAt`; blocked invitee gets silent success). Tournament invites target the open signup row for the series even when the inviter is on a started instance. Each save notifies newly added invitees and any existing invitee who does not yet have an active `eventInvitation` for that event (for example, invited before this feature shipped). Re-saving an unchanged invite list does not duplicate notifications. Automated tournament sign-up does not use this path.
 
 Implementation: [`lib/notifications.ts`](../../lib/notifications.ts), wired from `lib/games/playHandlers.ts` and auth route handlers.
 

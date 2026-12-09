@@ -28,6 +28,8 @@ export type UserSettings = {
       gameEnd: boolean;
       ratingChange: boolean;
       eventInvitation: boolean;
+      ladderInvitation: boolean;
+      tournamentInvitation: boolean;
       eventEnd: boolean;
       completedGameChat: boolean;
       tournamentChat: boolean;

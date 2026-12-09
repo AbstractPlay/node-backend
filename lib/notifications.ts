@@ -21,6 +21,8 @@ export const IN_APP_NOTIFICATION_CATEGORIES = [
   'gameEnd',
   'ratingChange',
   'eventInvitation',
+  'ladderInvitation',
+  'tournamentInvitation',
   'eventEnd',
   'completedGameChat',
   'tournamentChat',
@@ -80,6 +82,10 @@ export function inAppCategoryForBody(body: NotificationBody): InAppNotificationC
       return 'ratingChange';
     case 'eventInvitation':
       return 'eventInvitation';
+    case 'ladderInvitation':
+      return 'ladderInvitation';
+    case 'tournamentInvitation':
+      return 'tournamentInvitation';
     case 'eventEnd':
       return 'eventEnd';
     case 'completedGameChat':
@@ -225,6 +231,26 @@ export type NotificationBody =
     eventName: string;
     organizerId: string;
     organizerName: string;
+  }
+  | {
+    type: 'ladderInvitation';
+    ladderId: string;
+    metaGame: string;
+    variants: string[];
+    inviterId: string;
+    inviterName: string;
+    displayName?: string;
+  }
+  | {
+    type: 'tournamentInvitation';
+    tournamentId: string;
+    seriesKey: string;
+    metaGame: string;
+    variants: string[];
+    number: number;
+    matchLegs?: 1 | 2;
+    inviterId: string;
+    inviterName: string;
   }
   | {
     type: 'eventEnd';
@@ -900,6 +926,104 @@ export async function enqueueEventInvitationNotifications(
   }, {
     userSettings: userSettingsFromMap(settingsByUserId, inviteeId),
   })));
+}
+
+async function hasActiveNotificationMatching(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  userId: string,
+  predicate: (body: NotificationBody) => boolean,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<{ active: boolean; expiresAtSec?: number }> {
+  const pk = notificationPk(userId);
+  let lastKey: Record<string, unknown> | undefined;
+  do {
+    const result = await client.send(new QueryCommand({
+      TableName: tableName,
+      KeyConditionExpression: 'pk = :pk',
+      ExpressionAttributeValues: { ':pk': pk },
+      ExclusiveStartKey: lastKey,
+    }));
+    for (const item of result.Items ?? []) {
+      const rec = item as NotificationRecord;
+      if (rec.expiresAt <= nowSec) {
+        continue;
+      }
+      if (predicate(rec.body)) {
+        return { active: true, expiresAtSec: rec.expiresAt };
+      }
+    }
+    lastKey = result.LastEvaluatedKey;
+  } while (lastKey);
+  return { active: false };
+}
+
+export async function hasActiveLadderInvitationNotification(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  userId: string,
+  ladderId: string,
+  nowSec?: number,
+): Promise<boolean> {
+  const { active } = await hasActiveNotificationMatching(
+    client,
+    tableName,
+    userId,
+    body => body.type === 'ladderInvitation' && body.ladderId === ladderId,
+    nowSec,
+  );
+  return active;
+}
+
+export async function activeLadderInvitationExpiry(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  userId: string,
+  ladderId: string,
+  nowSec?: number,
+): Promise<number | undefined> {
+  const { active, expiresAtSec } = await hasActiveNotificationMatching(
+    client,
+    tableName,
+    userId,
+    body => body.type === 'ladderInvitation' && body.ladderId === ladderId,
+    nowSec,
+  );
+  return active ? expiresAtSec : undefined;
+}
+
+export async function hasActiveTournamentInvitationForSeries(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  userId: string,
+  seriesKey: string,
+  nowSec?: number,
+): Promise<boolean> {
+  const { active } = await hasActiveNotificationMatching(
+    client,
+    tableName,
+    userId,
+    body => body.type === 'tournamentInvitation' && body.seriesKey === seriesKey,
+    nowSec,
+  );
+  return active;
+}
+
+export async function activeTournamentInvitationExpiryForSeries(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  userId: string,
+  seriesKey: string,
+  nowSec?: number,
+): Promise<number | undefined> {
+  const { active, expiresAtSec } = await hasActiveNotificationMatching(
+    client,
+    tableName,
+    userId,
+    body => body.type === 'tournamentInvitation' && body.seriesKey === seriesKey,
+    nowSec,
+  );
+  return active ? expiresAtSec : undefined;
 }
 
 export type CompletedGameChatPlayer = {

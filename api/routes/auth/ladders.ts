@@ -11,6 +11,9 @@ import {
   handleRespondLadderChallenge,
   handleSubmitLadderComment,
 } from '../../../lib/ladders/handlers.js';
+import {
+  handleInviteToLadder,
+} from '../../../lib/invites/handlers.js';
 import { bindAuth } from './shared.js';
 
 export const laddersAuthRoutes: Record<string, AuthRouteHandler> = {
@@ -24,4 +27,5 @@ export const laddersAuthRoutes: Record<string, AuthRouteHandler> = {
   new_ladder_challenge: bindAuth(handleNewLadderChallenge),
   respond_ladder_challenge: bindAuth(handleRespondLadderChallenge),
   submit_ladder_comment: bindAuth(handleSubmitLadderComment),
+  invite_to_ladder: bindAuth(handleInviteToLadder),
 };
