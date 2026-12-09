@@ -11,7 +11,7 @@ Ordered **rank** ladder (OGS-style) replacing continuous **points** ladders. Ful
 | Variable | Where | Default until rollover | After prod migration (T2) |
 |----------|--------|------------------------|---------------------------|
 | `LADDER_RANK_MODE` | node-backend [`serverless.yml`](../../serverless.yml) provider `environment` | unset or `legacy` — point-delta settlement and challenges | `ogs` — rank leapfrog, defense slots, auto-start challenges |
-| `LADDER_CHALLENGES_FROZEN` | same | unset / `false` | `true` during rollover T1–T6, then `false` |
+| `LADDER_CHALLENGES_FROZEN` | [`serverless.yml`](../../serverless.yml) `custom.ladderChallengesFrozen` per stage | unset / `false` | `true` during rollover T1–T6, then `false` (T7 redeploy) |
 | `VITE_LADDER_UI_DISABLED` | front deploy | prod may still gate UI | remove at prod front deploy (T6) if present |
 
 **Agreement (Phase 0 — signed off 2026-12-07):**
