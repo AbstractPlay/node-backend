@@ -1,3 +1,4 @@
+import { lintHandBuiltDynamoConditionExpression } from './dynamoHandBuiltExpression.js';
 import { effectiveOgsLadderTuning } from './ogsTuning.js';
 
 export type DefenseSlotKind = 'immediate_below' | 'general_below';
@@ -48,15 +49,16 @@ export function canOpenDefenseSlot(
  * ConditionExpression cannot use `+`; equivalent to `imm + gen < maxDefenseSlots` with `gen < generalDefenseSlots`.
  */
 export function ogsGeneralBelowDefenderTransactCondition(): string {
-  return [
+  const incomingImmediateCap =
+    '(attribute_not_exists(incomingImmediateGames) OR incomingImmediateGames < :immBelowMax '
+    + 'OR (incomingImmediateGames = :immAtGenZeroCap AND (attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames = :zero)))';
+  const expression = [
     'membershipStatus = :active',
     '(attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames < :genMax)',
-    '(',
-    'attribute_not_exists(incomingImmediateGames)',
-    'OR incomingImmediateGames < :immBelowMax',
-    'OR (incomingImmediateGames = :immAtGenZeroCap AND (attribute_not_exists(incomingGeneralGames) OR incomingGeneralGames = :zero))',
-    ')',
+    incomingImmediateCap,
   ].join(' AND ');
+  lintHandBuiltDynamoConditionExpression(expression);
+  return expression;
 }
 
 export function ogsGeneralBelowDefenderTransactValues(
