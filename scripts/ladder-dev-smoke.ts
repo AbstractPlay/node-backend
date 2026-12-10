@@ -7,17 +7,35 @@
  *
  *   npx tsx scripts/ladder-dev-smoke.ts
  *   npx tsx scripts/ladder-dev-smoke.ts --skip-matchmaking
+ *
+ * Matchmaking (default) requires both defense-slot transact paths when the dev board allows:
+ *   - general_below (challenger rank ≥ defender + 2) — catches invalid ConditionExpression assembly
+ *   - immediate_below (challenger rank = defender + 1)
  */
+import { classifyDefenseSlot } from '../lib/ladders/defenseSlots.js';
+import type { DefenseSlotKind } from '../lib/ladders/defenseSlots.js';
 import {
   authQueryAsPlayer,
   loadDevTestPlayersManifest,
   manifestDefaults,
   resolveDevTestPlayersPath,
+  type DevTestPlayersManifest,
 } from '../lib/test/devTestPlayers.js';
 
 type StepResult = { name: string; ok: boolean; detail?: string };
+type LadderPlayerKey = 'me' | 't1' | 't2' | 't3';
+type BoardRow = { userid: string; rank?: number; canChallenge?: boolean };
+
+type SmokeChallengeCandidate = {
+  issuerKey: LadderPlayerKey;
+  issuerRank: number;
+  opponentId: string;
+  opponentRank: number;
+  slotKind: DefenseSlotKind;
+};
 
 const skipMatchmaking = process.argv.includes('--skip-matchmaking');
+const ladderPlayerKeys: readonly LadderPlayerKey[] = ['me', 't1', 't2', 't3'];
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) {
@@ -31,6 +49,62 @@ function expectQueryError(r: { ok: boolean; message?: string }, substring: strin
     (r.message ?? '').toLowerCase().includes(substring.toLowerCase()),
     `expected message containing "${substring}", got: ${r.message}`,
   );
+}
+
+async function collectOgsChallengeCandidates(
+  manifest: DevTestPlayersManifest,
+  ladderId: string,
+): Promise<SmokeChallengeCandidate[]> {
+  const candidates: SmokeChallengeCandidate[] = [];
+  for (const issuerKey of ladderPlayerKeys) {
+    const issuerId = manifest.players[issuerKey]?.userId;
+    if (issuerId === undefined) {
+      continue;
+    }
+    const boardResp = await authQueryAsPlayer(manifest, issuerKey, 'get_ladder', { ladderId });
+    if (!boardResp.ok) {
+      continue;
+    }
+    const data = boardResp.data as {
+      board?: BoardRow[];
+      viewer?: { rank?: number };
+    };
+    const issuerRank = data.viewer?.rank;
+    if (issuerRank === undefined) {
+      continue;
+    }
+    for (const row of data.board ?? []) {
+      if (row.userid === issuerId || row.canChallenge !== true || row.rank === undefined) {
+        continue;
+      }
+      const slotKind = classifyDefenseSlot(issuerRank, row.rank);
+      if (slotKind === undefined) {
+        continue;
+      }
+      candidates.push({
+        issuerKey,
+        issuerRank,
+        opponentId: row.userid,
+        opponentRank: row.rank,
+        slotKind,
+      });
+    }
+  }
+  return candidates;
+}
+
+function pickCandidate(
+  candidates: SmokeChallengeCandidate[],
+  slotKind: DefenseSlotKind,
+  usedPairKeys: Set<string>,
+): SmokeChallengeCandidate | undefined {
+  return candidates.find((c) => {
+    if (c.slotKind !== slotKind) {
+      return false;
+    }
+    const pairKey = `${c.issuerKey}:${c.opponentId}`;
+    return !usedPairKeys.has(pairKey);
+  });
 }
 
 async function step(
@@ -52,15 +126,14 @@ async function main() {
   const ladderId = defaults.ladderId;
   assert(ladderId, 'manifest defaults.ladderId is required');
 
-  const ladderPlayers = ['me', 't1', 't2', 't3'] as const;
-  for (const key of ladderPlayers) {
+  for (const key of ladderPlayerKeys) {
     assert(manifest.players[key]?.refreshToken || manifest.players[key]?.idToken, `player ${key} has no auth`);
   }
 
   const results: StepResult[] = [];
   let metaGame = 'amazons';
   let boardUserIds: string[] = [];
-  let challengeIssuerKey: (typeof ladderPlayers)[number] | undefined;
+  let challengeIssuerKey: LadderPlayerKey | undefined;
   let challengeOpponentId: string | undefined;
   let ogsMode = false;
 
@@ -88,7 +161,7 @@ async function main() {
     boardUserIds = (data.board ?? []).map((row) => row.userid);
   }));
 
-  for (const key of ladderPlayers) {
+  for (const key of ladderPlayerKeys) {
     results.push(await step(`get_ladder (${key}) — active membership`, async () => {
       const r = await authQueryAsPlayer(manifest, key, 'get_ladder', { ladderId });
       assert(r.ok, !r.ok ? r.message : 'get_ladder failed');
@@ -149,43 +222,63 @@ async function main() {
   }
 
   let challengesFrozen = false;
+  const usedChallengePairs = new Set<string>();
+
+  async function runSmokeChallenge(
+    candidate: SmokeChallengeCandidate,
+    stepLabel: string,
+  ): Promise<'ok' | 'frozen' | 'fail'> {
+    const r = await authQueryAsPlayer(manifest, candidate.issuerKey, 'new_ladder_challenge', {
+      ladderId,
+      opponentId: candidate.opponentId,
+      comment: `ladder-dev-smoke-ogs-${stepLabel}`,
+    });
+    const msg = r.message ?? 'failed';
+    if (msg.toLowerCase().includes('frozen')) {
+      challengesFrozen = true;
+      return 'frozen';
+    }
+    assert(
+      r.ok,
+      `${candidate.issuerKey} rank ${candidate.issuerRank} → ${candidate.opponentId} rank ${candidate.opponentRank} (${candidate.slotKind}): ${msg}`,
+    );
+    const data = r.data as { gameId?: string };
+    assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId');
+    challengeIssuerKey = candidate.issuerKey;
+    challengeOpponentId = candidate.opponentId;
+    usedChallengePairs.add(`${candidate.issuerKey}:${candidate.opponentId}`);
+    return 'ok';
+  }
+
   if (!skipMatchmaking && ogsMode) {
-    results.push(await step('new_ladder_challenge — auto-start gameId (reachable pair)', async () => {
-      const errors: string[] = [];
-      for (const key of ladderPlayers) {
-        const viewerId = manifest.players[key]?.userId;
-        if (viewerId === undefined) {
-          continue;
-        }
-        const boardResp = await authQueryAsPlayer(manifest, key, 'get_ladder', { ladderId });
-        if (!boardResp.ok) {
-          errors.push(`${key} get_ladder: ${boardResp.message}`);
-          continue;
-        }
-        const board = (boardResp.data as { board?: { userid: string; canChallenge?: boolean }[] }).board ?? [];
-        const targets = board.filter((row) => row.userid !== viewerId && row.canChallenge === true);
-        for (const target of targets) {
-          const r = await authQueryAsPlayer(manifest, key, 'new_ladder_challenge', {
-            ladderId,
-            opponentId: target.userid,
-            comment: 'ladder-dev-smoke-ogs',
-          });
-          if (r.ok) {
-            challengeIssuerKey = key;
-            challengeOpponentId = target.userid;
-            const data = r.data as { gameId?: string };
-            assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId');
-            return;
-          }
-          const msg = r.message ?? 'failed';
-          if (msg.toLowerCase().includes('frozen')) {
-            challengesFrozen = true;
-            return;
-          }
-          errors.push(`${key}→${target.userid}: ${msg}`);
-        }
+    let ogsCandidates: SmokeChallengeCandidate[] = [];
+
+    results.push(await step('new_ladder_challenge — general_below (≥2 rungs, defender transact)', async () => {
+      ogsCandidates = await collectOgsChallengeCandidates(manifest, ladderId);
+      const general = pickCandidate(ogsCandidates, 'general_below', usedChallengePairs);
+      assert(
+        general !== undefined,
+        'no general_below canChallenge pair on dev board (need active ladder with rank gap ≥ 2 and open defense slot)',
+      );
+      const outcome = await runSmokeChallenge(general, 'general-below');
+      if (outcome === 'frozen') {
+        return;
       }
-      throw new Error(errors.length > 0 ? errors.join('; ') : 'no canChallenge targets on dev board');
+    }));
+
+    results.push(await step('new_ladder_challenge — immediate_below (rank+1 pursuer transact)', async () => {
+      if (challengesFrozen) {
+        return;
+      }
+      if (ogsCandidates.length === 0) {
+        ogsCandidates = await collectOgsChallengeCandidates(manifest, ladderId);
+      }
+      const immediate = pickCandidate(ogsCandidates, 'immediate_below', usedChallengePairs);
+      assert(
+        immediate !== undefined,
+        'no immediate_below canChallenge pair on dev board (need pursuer exactly one rank below defender)',
+      );
+      await runSmokeChallenge(immediate, 'immediate-below');
     }));
 
     if (challengesFrozen) {

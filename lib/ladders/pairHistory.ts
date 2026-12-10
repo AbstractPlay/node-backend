@@ -49,6 +49,7 @@ export function ladderPairOpenGameIncrementTransactItem(
     Update: {
       TableName: tableName,
       Key: { pk: 'LADDERPAIR', sk: ladderPairSk(ladderId, userA, userB) },
+      // if_not_exists + :one is valid in UpdateExpression (not ConditionExpression).
       UpdateExpression:
         'SET ladderId = :lid, openLadderGameCount = if_not_exists(openLadderGameCount, :zero) + :one',
       ConditionExpression:

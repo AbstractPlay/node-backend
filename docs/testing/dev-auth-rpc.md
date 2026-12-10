@@ -33,7 +33,7 @@ npx tsx scripts/ladder-dev-smoke.ts
 npx tsx scripts/ladder-dev-smoke.ts --skip-matchmaking   # read-only / hub checks only
 ```
 
-Exercises `get_ladder`, `me_dashboard` ladder fields, `submit_ladder_comment`, pool leave, and optional challenge issue ? accept (creates one rated ladder game).
+Exercises `get_ladder`, `me_dashboard` ladder fields, `submit_ladder_comment`, OGS pool/respond guardrails, and (unless `--skip-matchmaking`) auto-start `new_ladder_challenge` for both **`general_below`** and **`immediate_below`** when the dev board has eligible pairs (up to two rated ladder games).
 
 ## Run a query
 

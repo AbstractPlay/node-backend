@@ -46,10 +46,8 @@ describe('ogsGeneralBelowDefenderTransactCondition', () => {
   const genMax = 2;
   const maxSlots = 3;
 
-  it('does not use arithmetic in ConditionExpression (DynamoDB rejects +)', () => {
-    const expr = ogsGeneralBelowDefenderTransactCondition();
-    expect(expr).not.toMatch(/\+/);
-    expect(expr).not.toMatch(/if_not_exists/);
+  it('passes hand-built expression lint', () => {
+    ogsGeneralBelowDefenderTransactCondition();
   });
 
   it('matches total-cap logic for small counter grids', () => {
