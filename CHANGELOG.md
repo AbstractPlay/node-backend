@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0.0-beta`. CI publishes tarballs as `1.0.0-ci-<GitHub Actions run id>.0` (see `.github/workflows/deploy-dev.js.yml` and `deploy-prod.js.yml`). Prod runs **two** Serverless stacks from this repo — API/WebSocket (`abstract-play`) then scheduled jobs (`abstract-play-backend-crons` under `crons/`). Dated `[1.0.0-ci]` sections are batched **one block per calendar month** (header date is the last update that month); append new bullets under the current month’s section rather than adding a second November/October header. Entries below are grouped by theme; the exact CI build is whichever workflow run last deployed the stage you use.
 
-## [1.0.0-ci] - 2026-12-09
+## [1.0.0-ci] - 2026-12-10
 
 ### Added
 
@@ -23,7 +23,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Fixed
 
-- **Ladders:** OGS **`general_below`** challenges no longer fail at `createLadderGame` with a DynamoDB `ValidationException` on defender `ConditionExpression` (addition is invalid in conditions).
+- **Ladders:** OGS **`general_below`** `createLadderGame` defender `ConditionExpression` — valid DynamoDB syntax (no `+`; OR groups not split by `.join(' AND ')`); `lintHandBuiltDynamoConditionExpression` guards assembly regressions; **`ladder-dev-smoke`** requires successful **`general_below`** and **`immediate_below`** challenges when the dev board allows.
 - **Challenges:** **`open_challenge_counts`** omits the requester’s own open listings (banner hidden when only self-issued challenges exist).
 
 ## [1.0.0-ci] - 2026-11-30

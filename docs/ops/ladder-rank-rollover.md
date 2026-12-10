@@ -195,7 +195,7 @@ npx tsx scripts/ladder-dev-smoke.ts --skip-matchmaking
 npx tsx scripts/ladder-dev-smoke.ts
 ```
 
-The script asserts `matchmaking.rankMode === "ogs"`, integer `rank` on board rows, `canChallenge`, `get_ladder_activity.membershipEvents`, pool/respond errors, and (unless `--skip-matchmaking`) `new_ladder_challenge` returning `gameId`.
+The script asserts `matchmaking.rankMode === "ogs"`, integer `rank` on board rows, `canChallenge`, `get_ladder_activity.membershipEvents`, pool/respond errors, and (unless `--skip-matchmaking`) separate successful `new_ladder_challenge` calls for **`general_below`** (rank gap ≥ 2) and **`immediate_below`** (rank+1 pursuer) when the dev board has eligible pairs — so defender `ConditionExpression` bugs on both transact paths fail smoke instead of passing on the first reachable opponent.
 
 **Manual follow-ups** (not in script): finish a rated game and confirm rank leapfrog + `ladderRankChange` notification; timeout/abandoned boot; freeze flag redeploy.
 
