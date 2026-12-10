@@ -23,6 +23,20 @@ import {
 } from '../lib/test/devTestPlayers.js';
 
 type StepResult = { name: string; ok: boolean; detail?: string };
+
+class SmokeChallengeExhaustedError extends Error {
+  constructor(readonly attempts: string[]) {
+    super(attempts.join('; '));
+    this.name = 'SmokeChallengeExhaustedError';
+  }
+}
+
+function onlyRematchOrOpenGameBlocks(attempts: string[]): boolean {
+  return attempts.length > 0 && attempts.every((line) => {
+    const low = line.toLowerCase();
+    return low.includes('rematch cooldown') || low.includes('open ladder game');
+  });
+}
 type LadderPlayerKey = 'me' | 't1' | 't2' | 't3';
 type BoardRow = { userid: string; rank?: number; canChallenge?: boolean };
 
@@ -93,12 +107,12 @@ async function collectOgsChallengeCandidates(
   return candidates;
 }
 
-function pickCandidate(
+function candidatesForSlot(
   candidates: SmokeChallengeCandidate[],
   slotKind: DefenseSlotKind,
   usedPairKeys: Set<string>,
-): SmokeChallengeCandidate | undefined {
-  return candidates.find((c) => {
+): SmokeChallengeCandidate[] {
+  return candidates.filter((c) => {
     if (c.slotKind !== slotKind) {
       return false;
     }
@@ -222,12 +236,14 @@ async function main() {
   }
 
   let challengesFrozen = false;
+  let generalBelowSkippedRematch = false;
+  let immediateBelowSkippedRematch = false;
   const usedChallengePairs = new Set<string>();
 
-  async function runSmokeChallenge(
+  async function trySmokeChallenge(
     candidate: SmokeChallengeCandidate,
     stepLabel: string,
-  ): Promise<'ok' | 'frozen' | 'fail'> {
+  ): Promise<'ok' | 'frozen' | string> {
     const r = await authQueryAsPlayer(manifest, candidate.issuerKey, 'new_ladder_challenge', {
       ladderId,
       opponentId: candidate.opponentId,
@@ -238,16 +254,56 @@ async function main() {
       challengesFrozen = true;
       return 'frozen';
     }
-    assert(
-      r.ok,
-      `${candidate.issuerKey} rank ${candidate.issuerRank} → ${candidate.opponentId} rank ${candidate.opponentRank} (${candidate.slotKind}): ${msg}`,
-    );
+    if (!r.ok) {
+      return `${candidate.issuerKey} rank ${candidate.issuerRank} → ${candidate.opponentId} rank ${candidate.opponentRank}: ${msg}`;
+    }
     const data = r.data as { gameId?: string };
-    assert(typeof data.gameId === 'string' && data.gameId.length > 0, 'expected gameId');
+    if (typeof data.gameId !== 'string' || data.gameId.length === 0) {
+      return `${candidate.issuerKey}→${candidate.opponentId}: missing gameId`;
+    }
     challengeIssuerKey = candidate.issuerKey;
     challengeOpponentId = candidate.opponentId;
     usedChallengePairs.add(`${candidate.issuerKey}:${candidate.opponentId}`);
     return 'ok';
+  }
+
+  async function runSlotKindChallenges(
+    candidates: SmokeChallengeCandidate[],
+    slotKind: DefenseSlotKind,
+    stepLabel: string,
+    emptyMessage: string,
+  ): Promise<void> {
+    const pool = candidatesForSlot(candidates, slotKind, usedChallengePairs);
+    assert(pool.length > 0, emptyMessage);
+    const errors: string[] = [];
+    for (const candidate of pool) {
+      const outcome = await trySmokeChallenge(candidate, stepLabel);
+      if (outcome === 'frozen') {
+        return;
+      }
+      if (outcome === 'ok') {
+        return;
+      }
+      errors.push(outcome);
+    }
+    throw new SmokeChallengeExhaustedError(errors);
+  }
+
+  async function runSlotKindChallengesOrSkipRematch(
+    candidates: SmokeChallengeCandidate[],
+    slotKind: DefenseSlotKind,
+    stepLabel: string,
+    emptyMessage: string,
+  ): Promise<'ok' | 'frozen' | 'skipped_rematch'> {
+    try {
+      await runSlotKindChallenges(candidates, slotKind, stepLabel, emptyMessage);
+      return 'ok';
+    } catch (err) {
+      if (err instanceof SmokeChallengeExhaustedError && onlyRematchOrOpenGameBlocks(err.attempts)) {
+        return 'skipped_rematch';
+      }
+      throw err;
+    }
   }
 
   if (!skipMatchmaking && ogsMode) {
@@ -255,14 +311,13 @@ async function main() {
 
     results.push(await step('new_ladder_challenge — general_below (≥2 rungs, defender transact)', async () => {
       ogsCandidates = await collectOgsChallengeCandidates(manifest, ladderId);
-      const general = pickCandidate(ogsCandidates, 'general_below', usedChallengePairs);
-      assert(
-        general !== undefined,
+      if (await runSlotKindChallengesOrSkipRematch(
+        ogsCandidates,
+        'general_below',
+        'general-below',
         'no general_below canChallenge pair on dev board (need active ladder with rank gap ≥ 2 and open defense slot)',
-      );
-      const outcome = await runSmokeChallenge(general, 'general-below');
-      if (outcome === 'frozen') {
-        return;
+      ) === 'skipped_rematch') {
+        generalBelowSkippedRematch = true;
       }
     }));
 
@@ -273,13 +328,28 @@ async function main() {
       if (ogsCandidates.length === 0) {
         ogsCandidates = await collectOgsChallengeCandidates(manifest, ladderId);
       }
-      const immediate = pickCandidate(ogsCandidates, 'immediate_below', usedChallengePairs);
-      assert(
-        immediate !== undefined,
+      if (await runSlotKindChallengesOrSkipRematch(
+        ogsCandidates,
+        'immediate_below',
+        'immediate-below',
         'no immediate_below canChallenge pair on dev board (need pursuer exactly one rank below defender)',
-      );
-      await runSmokeChallenge(immediate, 'immediate-below');
+      ) === 'skipped_rematch') {
+        immediateBelowSkippedRematch = true;
+      }
     }));
+
+    if (!challengesFrozen) {
+      results.push(await step('new_ladder_challenge — transact path coverage', async () => {
+        assert(
+          challengeIssuerKey !== undefined,
+          'no challenge started: all general_below and immediate_below pairs were in rematch/open-game cooldown on dev (wait or use a fresher ladder)',
+        );
+        assert(
+          !generalBelowSkippedRematch,
+          'general_below transact was not exercised — need a canChallenge pair with rank gap ≥ 2 not in rematch cooldown',
+        );
+      }));
+    }
 
     if (challengesFrozen) {
       results.push(await step('new_ladder_challenge — frozen (rollover window)', async () => {
@@ -290,13 +360,12 @@ async function main() {
         });
         expectQueryError(r, 'frozen');
       }));
-    } else {
-      const issuerKey = challengeIssuerKey!;
+    } else if (challengeIssuerKey !== undefined && challengeOpponentId !== undefined) {
+      const issuerKey = challengeIssuerKey;
       const issuerId = manifest.players[issuerKey]?.userId!;
-      const opponentId = challengeOpponentId!;
+      const opponentId = challengeOpponentId;
 
       results.push(await step('get_ladder — active game counts bumped after challenge', async () => {
-        assert(challengeIssuerKey !== undefined, 'challenge must succeed before count check');
         const r = await authQueryAsPlayer(manifest, issuerKey, 'get_ladder', { ladderId });
         assert(r.ok, !r.ok ? r.message : 'get_ladder failed');
         const data = r.data as { board?: { userid: string; activeLadderGameCount?: number }[] };
@@ -312,6 +381,12 @@ async function main() {
   for (const r of results) {
     const mark = r.ok ? 'PASS' : 'FAIL';
     console.log(`${mark}  ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);
+  }
+  if (generalBelowSkippedRematch) {
+    console.log('WARN  general_below transact not exercised — all 2+ rung pairs on dev were in rematch/open-game cooldown');
+  }
+  if (immediateBelowSkippedRematch) {
+    console.log('WARN  immediate_below transact not exercised — all rank+1 pairs on dev were in rematch/open-game cooldown');
   }
   console.log(`\n${results.length - failed.length}/${results.length} passed (ladderId=${ladderId}, ogs=${ogsMode})`);
   if (failed.length > 0) {
