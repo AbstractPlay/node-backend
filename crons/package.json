@@ -43,9 +43,9 @@
   },
   "packageManager": "npm@11.6.2",
   "dependencies": {
-    "@abstractplay/gameslib": "1.0.0-ci-49134240313.0",
+    "@abstractplay/gameslib": "1.0.0-ci-49138618877.0",
     "@abstractplay/recranks": "1.0.0-ci-42691185522.0",
-    "@abstractplay/renderer": "1.0.0-ci-49016941087.0",
+    "@abstractplay/renderer": "1.0.0-ci-49137753686.0",
     "@aws-sdk/client-cloudwatch": "^3.1128.0",
     "@aws-sdk/client-dynamodb": "^3.321.1",
     "@aws-sdk/client-s3": "^3.374.0",
