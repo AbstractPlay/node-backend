@@ -1,6 +1,6 @@
 # Recommendation impression analytics (`records-rec-analytics`)
 
-Nightly batch job that scans live DynamoDB `RECOMMENDS#` impression rows, computes anonymized funnel and CTR rollups, and writes reviewable artifacts to the **private ops S3 bucket**. Metrics only — no weight tuning, no front-end consumer.
+Nightly batch job that reads **`RECOMMENDS#`** impression rows from the **dump ingest artifact** (written by `records`), computes anonymized funnel and CTR rollups, and writes reviewable artifacts to the **private ops S3 bucket**. Metrics only — no weight tuning, no front-end consumer. **No DynamoDB table scan.**
 
 ## Output bucket
 
@@ -12,13 +12,15 @@ Nightly batch job that scans live DynamoDB `RECOMMENDS#` impression rows, comput
 
 ## Schedule
 
-**Daily 03:00 UTC** — runs in parallel with `records-cooccur` and other 03:00 batch jobs. Unlike dump consumers, this Lambda **scans DynamoDB directly** (filtered `RECOMMENDS#` partition keys).
+**Daily 03:45 UTC** — runs after **`records`** (03:00), which streams the ION export and writes the ingest artifact.
 
 ## Inputs
 
 | Source | Filter | Fields |
 |--------|--------|--------|
-| DynamoDB `abstract-play-{stage}` | `pk` begins with `RECOMMENDS#`, `sk >= watermark` | `event`, `batchId`, `surface`, `tier`, plus event-specific attributes |
+| Ops S3 `recommendations/analytics/ingest/latest.json` (from `records`) | Client applies `sk >= watermark` + dedupe | `event`, `batchId`, `surface`, `tier`, plus event-specific attributes |
+
+The ingest artifact is built during the same dump pass as `cooccur.json` — see [`recEventsIngest.ts`](../src/ingest/recEventsIngest.ts).
 
 Event types: `rec_show`, `rec_click`, `rec_challenge`. Schema matches [backend recommendations](/backend/subsystems/recommendations/).
 
