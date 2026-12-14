@@ -22,6 +22,7 @@ Static artifacts are published to **`records.abstractplay.com`** (S3 + CloudFron
 | `recommendations/cooccur.json` | `records-cooccur` | PMI co-occurrence matrix for game recommendations |
 | `tournament-summary.json` | `tournament-data` | Per-player tournament aggregate stats |
 | `player/tournaments/{playerId}.json` | `tournament-data` | Individual tournament results for one player |
+| `ladder-stats.json` | `records` | Ladder leaderboards and board snapshots (active boards only); merged into `_summary-site.json` by `summarize` |
 
 ## Game record format
 
@@ -68,7 +69,7 @@ The **monolith** (`_summary.json`) is typed as `StatSummary` in [`src/types/stat
 | Key | Type | Role |
 |-----|------|------|
 | `_summary.json` | `StatSummary` | Full superset; backward compatible download / batch consumers |
-| `_summary-site.json` | `StatSummarySite` | Site stats, geo, histograms (site keys), `metaStats`, `plays`, `topPlayers` |
+| `_summary-site.json` | `StatSummarySite` | Site stats, geo, histograms (site keys), `metaStats`, `plays`, `topPlayers`, `ladderStats` |
 | `_summary-players.json` | `StatSummaryPlayers` | `players.*` + `histograms.players` / `playerTimeouts` + `pastDisplayNames` (per-user alias list from record headers) |
 | `_summary-ratings.json` | `StatSummaryRatings` | `ratings.*` including Glicko aggregates |
 | `player/{userId}-summary.json` | `PlayerSummarySlice` | One user's Tier 1/2 subset; optional `pastDisplayNames` (distinct embedded record names excluding current `USERS.name`) |
@@ -96,6 +97,7 @@ All JSON objects use `Content-Type: application/json`. Each tier/slice includes 
 | `rivalries` | Two-player pair frequencies (≥50 shared games); anonymized unless both players opted in (`players` array when named) |
 | `seasonality` | Move-time activity by UTC day/hour (from `mvtimes.json`; last 365 days) |
 | `hoursPer` | `{ mean, median, n, byWeek }` — winsorized (p2–p98) hours per move site-wide |
+| `ladderStats` | Ladder dominance (raw + normalized), streaks, tenure, upset/leapfrog/volatility, activity, multi-board — typed in [`LadderStats.ts`](../src/types/stats/LadderStats.ts); built from ION `LADDER*` rows in `records`, copied from `ladder-stats.json` |
 
 Full field documentation: [Summarize](/crons/summarize/).
 

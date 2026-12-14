@@ -19,6 +19,7 @@ import {
 } from "./index.js";
 import type { PlayerTimeoutStats } from "./PlayerTimeoutStats.js";
 import type { SoloMetaStats, SoloSeedBoard } from "./SoloStats.js";
+import type { LadderStatsSummary } from "./LadderStats.js";
 export type StatSummary = {
     numGames: number;
     numPlayers: number;
@@ -81,4 +82,5 @@ export type StatSummary = {
         user: string;
         names: string[];
     }[];
+    ladderStats?: LadderStatsSummary;
 };

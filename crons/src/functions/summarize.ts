@@ -7,7 +7,8 @@ import { Handler } from "aws-lambda";
 import { isoToCountryCode } from "../utils/isoToCountryCode.js";
 import { streamJsonArrayFromS3 } from "../utils/streamJsonArray.js";
 import { alignWeeklyActiveMovers } from "../utils/moveSeasonality.js";
-import { putRecordsJson } from "../utils/recordsJson.js";
+import { getRecordsJson, putRecordsJson } from "../utils/recordsJson.js";
+import type { LadderStatsSummary } from "types/stats/LadderStats.js";
 import { gameinfo, shouldPublishStats, resolveRetractedMetaUidByName, archiveMetadataFor, retractedMetaUids } from "@abstractplay/gameslib";
 import { buildPlayerCountsByUid, compareBatchRatings } from "../lib/batchRatings.js";
 import type { UserRating, StatSummary, RivalriesFull } from "types/index.js";
@@ -385,6 +386,11 @@ export const handler: Handler = async () => {
         userDisplayNames,
     );
 
+    console.log("Loading ladder-stats.json");
+    const ladderStatsResult = await getRecordsJson<LadderStatsSummary>(s3, "ladder-stats.json");
+    const ladderStats = ladderStatsResult.data;
+    console.log(`Loaded ladder-stats.json (${ladderStatsResult.bytes} bytes)`);
+
     const summary: StatSummary = {
         numGames,
         numPlayers,
@@ -440,6 +446,7 @@ export const handler: Handler = async () => {
         rivalries: publicRivalries,
         seasonality,
         pastDisplayNames,
+        ladderStats,
     };
 
     const opsCmd = new PutObjectCommand({

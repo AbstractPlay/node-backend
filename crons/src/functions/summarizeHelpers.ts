@@ -830,6 +830,7 @@ export function splitStatSummary(
             soloSeedBoards: summary.soloSeedBoards,
             plays: summary.plays,
             topPlayers: summary.topPlayers,
+            ladderStats: summary.ladderStats,
         },
         players: {
             generated,
@@ -1081,6 +1082,7 @@ export const STAT_SUMMARY_PARTITIONED_KEYS = [
     "pastDisplayNames",
     "ratings",
     "histograms",
+    "ladderStats",
 ] as const;
 
 export function statSummaryTierKeys(site: StatSummarySite, players: StatSummaryPlayers, ratings: StatSummaryRatings): Set<string> {

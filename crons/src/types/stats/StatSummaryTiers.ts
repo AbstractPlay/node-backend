@@ -2,6 +2,7 @@ import type { UserGameRating, UserRating, UserNumber, UserNumList, GameNumber, G
 import type { GlickoByGameRow, GlickoSiteEntry, GlickoMeta } from "./GlickoStats.js";
 import type { PlayerTimeoutStats } from "./PlayerTimeoutStats.js";
 import type { SoloMetaStats, SoloSeedBoard } from "./SoloStats.js";
+import type { LadderStatsSummary } from "./LadderStats.js";
 import type {
     TwoPlayerStats,
     GeoStats,
@@ -54,6 +55,7 @@ export type StatSummarySite = {
         width: GameNumber[];
     };
     topPlayers: UserGameRating[];
+    ladderStats?: LadderStatsSummary;
 };
 
 export type StatSummaryPlayers = {
