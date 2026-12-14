@@ -1,6 +1,6 @@
 # Records pipeline
 
-The batch pipeline runs **daily** (UTC) against the latest completed DynamoDB export in `abstractplay-db-dump`. Downstream jobs at 03:00 use whichever export finished most recently (by `manifest-summary.json` `LastModified`) — not necessarily the export started at that day's midnight `dumpdb` run.
+The batch pipeline runs **daily** (UTC) against the latest completed DynamoDB export in `abstractplay-db-dump`. Downstream jobs use whichever export finished most recently (`AWSDynamoDB/latest-export.json` when present, otherwise `manifest-summary.json` `LastModified`) — not necessarily the export started at that day's midnight `dumpdb` run.
 
 ## Schedule overview
 
@@ -11,7 +11,7 @@ EventBridge cron expressions use `*` in the day-of-month field (daily). For exam
 | Time | Function(s) | Depends on |
 |------|-------------|------------|
 | Daily 00:00 | `dumpdb` | — |
-| Daily 03:00 | `records`, `records-ttm`, `records-move-times`, `records-cooccur`, `records-rec-analytics`, `tournament-data` | Latest completed dump in `abstractplay-db-dump` (except `records-rec-analytics` — live DDB scan) |
+| Daily 03:00 | `records`, `records-ttm`, `records-move-times`, `records-rec-analytics` | `records` reads the dump once (also writes `cooccur.json`, tournament summaries, `ladder-stats.json`, game records). `records-ttm` and `records-move-times` still scan separately until phase 2. `records-rec-analytics` — live DDB scan, not the dump. |
 | Daily 04:00 | `records-manifest` | Records batch outputs |
 | Daily 06:00 | `summarize` | `ALL.json` in records bucket |
 | Daily 06:15 | `player-summary-fanout` | Enqueues `player/*-summary.json` writes via SQS |
@@ -23,7 +23,7 @@ Live crons (`starttournaments`, `standingchallenges`) run on separate daily sche
 
 ```mermaid
 flowchart TD
-    dumpdb["dumpdb daily 00:00 UTC"] --> batch["records + records-ttm + records-move-times + records-cooccur + tournament-data daily 03:00"]
+    dumpdb["dumpdb daily 00:00 UTC"] --> batch["records (unified cooccur + tournament ingest) + records-ttm + records-move-times daily 03:00"]
     recanalytics["records-rec-analytics daily 03:00"] --> ddb[(DynamoDB live)]
     recanalytics --> s3ops[(private ops S3)]
     batch --> manifest1["records-manifest daily 04:00"]
@@ -47,15 +47,15 @@ flowchart TD
 
 Triggers a DynamoDB **point-in-time export** of the prod table (`abstract-play-prod`) to S3 bucket `abstractplay-db-dump` in ION format. AWS writes export files under `AWSDynamoDB/{uid}/data/*.ion.gz` plus a `manifest-summary.json`.
 
-The export is asynchronous — downstream jobs find the **latest** manifest by `LastModified` and process all data files for that export UID. Exports older than seven days are pruned by `dumpdb`.
+The export is asynchronous — downstream jobs resolve the **latest** export (`latest-export.json` pointer written by `records`, or manifest `LastModified` fallback) and process all `data/*.ion.gz` files for that UID. Exports older than seven days are pruned by `dumpdb`.
 
-## Step 2: Parallel record generation (daily 03:00)
+## Step 2: Record generation (daily 03:00)
 
-Five Lambdas run in parallel at 03:00 UTC. Each reads the latest completed dump independently (they do not wait for each other's outputs).
+### `records` (single dump pass)
 
-### `records`
+One scheduled Lambda streams the ION export once ([`dumpExport.ts`](../src/utils/dumpExport.ts), [`src/ingest/`](../src/ingest/)) and runs multiple builders in that pass.
 
-Reads GAME, TOURNAMENT, ORGEVENT, ORGEVENTGAME, BOT, and ladder rows (`LADDER`, `LADDERPLAYER`, `LADDERGAME`, `LADDEREVENT`) from the ION dump. For each completed game (`pk=GAME`, `sk` contains `#1#`), instantiates the rules engine via `GameFactory` and calls `genRecord()` to produce an [`APGameRecord`](/recranks/).
+Reads GAME, TOURNAMENT, ORGEVENT, ORGEVENTGAME, BOT, ladder rows (`LADDER*` …), **USER** (stars for co-occurrence), and tournament player rows (`TOURNAMENTPLAYER`). For each completed game (`pk=GAME`, `sk` contains `#1#`), builds an [`APGameRecord`](/recranks/) via `genRecord()`.
 
 Writes to `records.abstractplay.com`:
 
@@ -63,7 +63,11 @@ Writes to `records.abstractplay.com`:
 - `meta/{metaGame}.json` — per-game-type lists
 - `player/{playerId}.json` — per-player lists
 - `event/{eventId}.json` — tournament/event groupings
+- `recommendations/cooccur.json` — PMI matrix (formerly `records-cooccur`)
+- `tournament-summary.json` and `player/tournaments/{playerId}.json` (formerly `tournament-data`)
 - `ladder-stats.json` — ladder analytics (see [`summarizeLadder.ts`](../src/functions/summarizeLadder.ts)); consumed by `summarize` at 06:00
+
+`records-cooccur` and `tournament-data` remain deployable for **manual** `aws lambda invoke` recovery (no EventBridge schedule).
 
 ### `records-ttm`
 
@@ -73,17 +77,9 @@ Same dump ingestion, but computes per-player inter-move durations from the game 
 
 Builds move-activity summaries over 7, 30, 180, and 365-day windows, plus site-wide move-time seasonality (DOW/hour bins) and **`weeklyActiveMovers`** (distinct players with ≥1 move per seven-day bucket). Writes `mvtimes.json`.
 
-### `records-cooccur`
-
-Scans completed GAME records and `USER` records (for `stars[]`) from the dump. Builds a PMI-normalized co-occurrence matrix for the front-end recommendation engine. Writes `recommendations/cooccur.json`. See [Recommendation co-occurrence](/crons/recommendations-cooccur/).
-
 ### `records-rec-analytics`
 
 Scans live DynamoDB `RECOMMENDS#` impression events (not the ION dump). Computes anonymized funnel/CTR rollups and writes to the private ops bucket. See [Recommendation analytics](/crons/recommendations-analytics/).
-
-### `tournament-data`
-
-Extracts tournament records from the dump and writes `tournament-summary.json` plus `player/tournaments/{playerId}.json` per player.
 
 ## Step 3: Manifest and CDN (`records-manifest`)
 

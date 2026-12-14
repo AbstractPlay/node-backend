@@ -16,9 +16,9 @@ Defined in [`serverless.yml`](../serverless.yml). Schedules are **daily** unless
 | `records` | Daily 03:00 | Build game records from dump |
 | `records-ttm` | Daily 03:00 | Per-player time-to-move arrays |
 | `records-move-times` | Daily 03:00 | Move activity histograms |
-| `records-cooccur` | Daily 03:00 | PMI co-occurrence for recommendations |
+| `records-cooccur` | Manual only | PMI co-occurrence (merged into `records` @ 03:00) |
 | `records-rec-analytics` | Daily 03:00 | Recommendation impression funnel analytics (ops S3) |
-| `tournament-data` | Daily 03:00 | Tournament summaries from dump |
+| `tournament-data` | Manual only | Tournament summaries (merged into `records` @ 03:00) |
 | `records-manifest` | Daily 04:00 and 07:30 | S3 listing + `_manifest.json` v2 |
 | `summarize` | Daily 06:00 | Site analytics from `ALL.json` |
 | `player-summary-fanout` | Daily 06:15 | SQS fan-out for `player/*-summary.json` |

@@ -13,6 +13,10 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 - **Crons / stats:** `records` builds **`ladder-stats.json`** from daily ION `LADDER*` rows (active ladders only): dominance (raw + normalized), defense streaks, membership and rank tenure, upset/leapfrog/volatility leaders, activity, multi-board participation. **`summarize`** merges into **`_summary-site.json`** as `ladderStats`.
 
+### Changed
+
+- **Crons / pipeline:** **`records`** streams the DynamoDB export once and also writes **`recommendations/cooccur.json`** and tournament summaries (outputs previously built by separate 03:00 Lambdas). Dump consumers prefer **`AWSDynamoDB/latest-export.json`** with manifest fallback. **`records-cooccur`** and **`tournament-data`** schedules disabled — manual invoke for recovery only.
+
 ## [1.0.0-ci] - 2026-12-10
 
 ### Added

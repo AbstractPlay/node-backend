@@ -260,8 +260,8 @@ functions:
       - eventBridge:
           name: abstractplay-${self:provider.stage}-records-cooccur
           description: Builds PMI game co-occurrence matrix for recommendations
-          enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
-          # 3am UTC daily (uses latest completed dump by LastModified)
+          enabled: false
+          # Merged into `records` @ 03:00 — invoke manually for recovery only
           schedule: cron(0 3 * * ? *)
 
   dashboard-cruft-cleanup:
@@ -488,8 +488,8 @@ functions:
       - eventBridge:
           name: abstractplay-${self:provider.stage}-tournament-data
           description: Summarizes tournament data
-          enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
-          # 3am UTC daily (uses latest completed dump by LastModified)
+          enabled: false
+          # Merged into `records` @ 03:00 — invoke manually for recovery only
           schedule: cron(0 3 * * ? *)
 
   starttournaments:
