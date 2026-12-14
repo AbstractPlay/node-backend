@@ -1,15 +1,16 @@
 'use strict';
 
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Handler } from "aws-lambda";
+import {
+    type RecEventsIngestArtifact,
+    REC_EVENTS_INGEST_KEY,
+} from "../ingest/recEventsIngest.js";
 import {
     type AnalyticsSlice,
     type AnalyticsState,
     type AnalyticsSummary,
     type RawDdbItem,
-    RECOMMENDS_PK_PREFIX,
     WATERMARK_OVERLAP_MS,
     FIRST_RUN_LOOKBACK_MS,
     DAILY_RETENTION_DAYS,
@@ -20,7 +21,6 @@ import {
     ingestRawItems,
     itemDedupeKey,
     mergeSlices,
-    parseSkEpochMs,
     pruneProcessedKeys,
     utcDateKey,
 } from "../utils/recAnalytics.js";
@@ -32,11 +32,6 @@ const STATE_KEY = `${ANALYTICS_PREFIX}/_state.json`;
 const SUMMARY_KEY = `${ANALYTICS_PREFIX}/summary.json`;
 
 const s3 = new S3Client({ region: REGION });
-const ddbClient = new DynamoDBClient({ region: REGION });
-const ddbDocClient = DynamoDBDocumentClient.from(ddbClient, {
-    marshallOptions: { convertEmptyValues: false, removeUndefinedValues: true },
-    unmarshallOptions: { wrapNumbers: false },
-});
 
 async function readJsonFromS3<T>(key: string): Promise<T | null> {
     try {
@@ -91,27 +86,25 @@ async function loadAnalyticsState(nowMs: number): Promise<{ state: AnalyticsStat
     };
 }
 
-async function scanRecommendationEvents(tableName: string, minSk: string): Promise<RawDdbItem[]> {
-    const items: RawDdbItem[] = [];
-    let lastKey: Record<string, unknown> | undefined;
+function filterIngestEventsForWatermark(events: RawDdbItem[], minSk: string): RawDdbItem[] {
+    return events.filter((item) => typeof item.sk === "string" && item.sk >= minSk);
+}
 
-    do {
-        const response = await ddbDocClient.send(new ScanCommand({
-            TableName: tableName,
-            FilterExpression: "begins_with(pk, :prefix) AND sk >= :minSk",
-            ExpressionAttributeValues: {
-                ":prefix": RECOMMENDS_PK_PREFIX,
-                ":minSk": minSk,
-            },
-            ExclusiveStartKey: lastKey,
-        }));
-        if (response.Items !== undefined) {
-            items.push(...(response.Items as RawDdbItem[]));
-        }
-        lastKey = response.LastEvaluatedKey;
-    } while (lastKey !== undefined);
-
-    return items;
+async function loadRecEventsFromIngestArtifact(minSk: string): Promise<{
+    items: RawDdbItem[];
+    ingest: RecEventsIngestArtifact;
+}> {
+    const ingest = await readJsonFromS3<RecEventsIngestArtifact>(REC_EVENTS_INGEST_KEY);
+    if (ingest === null) {
+        throw new Error(
+            `Missing ${REC_EVENTS_INGEST_KEY} — run \`records\` first (dump ingest writes RECOMMENDS# rows)`,
+        );
+    }
+    if (!Array.isArray(ingest.events)) {
+        throw new Error(`Invalid ${REC_EVENTS_INGEST_KEY}: events must be an array`);
+    }
+    const items = filterIngestEventsForWatermark(ingest.events, minSk);
+    return { items, ingest };
 }
 
 async function listDailySliceKeys(): Promise<string[]> {
@@ -187,21 +180,17 @@ function pruneRetentionDates(dates: string[], asOfDate: string): Set<string> {
 }
 
 export const handler: Handler = async () => {
-    const tableName = process.env.ABSTRACT_PLAY_TABLE;
-    if (tableName === undefined || tableName.length === 0) {
-        throw new Error("ABSTRACT_PLAY_TABLE is not set");
-    }
-
     const nowMs = Date.now();
     const generatedAt = new Date(nowMs).toISOString();
     const runDate = utcDateKey(nowMs);
     const { state: previousState, scanFromMs } = await loadAnalyticsState(nowMs);
     const minSk = String(scanFromMs);
 
-    console.log(`Scanning ${tableName} for ${RECOMMENDS_PK_PREFIX}* with sk >= ${minSk}`);
-
-    const rawItems = await scanRecommendationEvents(tableName, minSk);
-    console.log(`Scanned ${rawItems.length} recommendation event rows`);
+    const { items: rawItems, ingest } = await loadRecEventsFromIngestArtifact(minSk);
+    console.log(
+        `Loaded ${rawItems.length} recommendation rows from ingest export ${ingest.exportUid} `
+            + `(asOf ${ingest.exportAsOf}, ${ingest.eventCount} total in artifact, sk >= ${minSk})`,
+    );
 
     const processedKeySet = new Set(previousState.processedKeys ?? []);
     const newRawItems = rawItems.filter((item) => {

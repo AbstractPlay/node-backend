@@ -17,7 +17,7 @@ Defined in [`serverless.yml`](../serverless.yml). Schedules are **daily** unless
 | `records-ttm` | Daily 03:00 | Per-player time-to-move arrays |
 | `records-move-times` | Daily 03:00 | Move activity histograms |
 | `records-cooccur` | Manual only | PMI co-occurrence (merged into `records` @ 03:00) |
-| `records-rec-analytics` | Daily 03:00 | Recommendation impression funnel analytics (ops S3) |
+| `records-rec-analytics` | Daily 03:45 | Recommendation impression funnel analytics (ops S3; reads ingest artifact from `records`) |
 | `tournament-data` | Manual only | Tournament summaries (merged into `records` @ 03:00) |
 | `records-manifest` | Daily 04:00 and 07:30 | S3 listing + `_manifest.json` v2 |
 | `summarize` | Daily 06:00 | Site analytics from `ALL.json` |
@@ -54,7 +54,8 @@ flowchart LR
     s3rec --> summarize
     summarize --> s3rec
     ddb --> live[Live crons]
-    ddb --> recanalytics[records-rec-analytics]
+    records --> recIngest[rec ingest artifact]
+    recIngest --> recanalytics[records-rec-analytics]
     recanalytics --> s3ops[(private ops S3)]
     live --> ddb
     s3rec --> cf[CloudFront CDN]
@@ -73,7 +74,7 @@ The service role grants:
 
 | Variable | Source | Purpose |
 |----------|--------|---------|
-| `ABSTRACT_PLAY_TABLE` | `serverless.yml` | `abstract-play-{stage}` — used by `summarize` (geo stats), live crons, and `records-rec-analytics` |
+| `ABSTRACT_PLAY_TABLE` | `serverless.yml` | `abstract-play-{stage}` — used by `summarize` (geo stats) and live crons (not `records-rec-analytics`) |
 
 ## Dependencies
 

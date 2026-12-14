@@ -11,7 +11,7 @@ EventBridge cron expressions use `*` in the day-of-month field (daily). For exam
 | Time | Function(s) | Depends on |
 |------|-------------|------------|
 | Daily 00:00 | `dumpdb` | — |
-| Daily 03:00 | `records`, `records-ttm`, `records-move-times`, `records-rec-analytics` | `records` reads the dump once (also writes `cooccur.json`, tournament summaries, `ladder-stats.json`, game records). `records-ttm` and `records-move-times` still scan separately until phase 2. `records-rec-analytics` — live DDB scan, not the dump. |
+| Daily 03:00 / 03:45 | `records` @ 03:00; `records-rec-analytics` @ 03:45 | `records` reads the dump once (also writes `cooccur.json`, `recommendations/analytics/ingest/latest.json`, tournament summaries, `ladder-stats.json`, game records). `records-rec-analytics` aggregates rec impressions from that ingest artifact (no DDB scan). `records-ttm` and `records-move-times` still read the dump separately until phase 2. |
 | Daily 04:00 | `records-manifest` | Records batch outputs |
 | Daily 06:00 | `summarize` | `ALL.json` in records bucket |
 | Daily 06:15 | `player-summary-fanout` | Enqueues `player/*-summary.json` writes via SQS |
@@ -24,7 +24,8 @@ Live crons (`starttournaments`, `standingchallenges`) run on separate daily sche
 ```mermaid
 flowchart TD
     dumpdb["dumpdb daily 00:00 UTC"] --> batch["records (unified cooccur + tournament ingest) + records-ttm + records-move-times daily 03:00"]
-    recanalytics["records-rec-analytics daily 03:00"] --> ddb[(DynamoDB live)]
+    recanalytics["records-rec-analytics daily 03:45"] --> ops[(ops S3 ingest artifact)]
+    records --> ops
     recanalytics --> s3ops[(private ops S3)]
     batch --> manifest1["records-manifest daily 04:00"]
     batch --> summarize["summarize daily 06:00"]
@@ -79,7 +80,7 @@ Builds move-activity summaries over 7, 30, 180, and 365-day windows, plus site-w
 
 ### `records-rec-analytics`
 
-Scans live DynamoDB `RECOMMENDS#` impression events (not the ION dump). Computes anonymized funnel/CTR rollups and writes to the private ops bucket. See [Recommendation analytics](/crons/recommendations-analytics/).
+Reads `RECOMMENDS#` rows from the **`records`** dump ingest artifact on ops S3 (not a live DynamoDB scan). Computes anonymized funnel/CTR rollups and writes to the private ops bucket. See [Recommendation analytics](/crons/recommendations-analytics/).
 
 ## Step 3: Manifest and CDN (`records-manifest`)
 

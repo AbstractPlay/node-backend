@@ -27,7 +27,7 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | **Timeout / memory** | 900 s / 10240 MB |
 | **Layer** | gameslib |
 | **Input** | Latest ION dump |
-| **Output** | `ALL.json`, `meta/*.json`, `player/*.json`, `event/*.json` |
+| **Output** | `ALL.json`, `meta/*.json`, `player/*.json`, `event/*.json`, `recommendations/cooccur.json`, ops `recommendations/analytics/ingest/latest.json`, tournament shards, `ladder-stats.json` |
 | **Notes** | Uses `GameFactory`, `genRecord`, `addResource`; marks AI players via BOT records |
 
 ### `records-ttm`
@@ -69,10 +69,10 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | | |
 |---|---|
 | **Handler** | `src/functions/records-rec-analytics.ts` |
-| **Schedule** | Daily 03:00 UTC |
+| **Schedule** | Daily 03:45 UTC (after `records`) |
 | **Timeout / memory** | 900 s / 1024 MB |
 | **Layer** | No |
-| **Input** | Live DynamoDB scan (`RECOMMENDS#*`) |
+| **Input** | Ops S3 `recommendations/analytics/ingest/latest.json` from `records` |
 | **Output** | `recommendations/analytics/*` on private ops S3 |
 | **Notes** | See [Recommendation analytics](/crons/recommendations-analytics/) |
 

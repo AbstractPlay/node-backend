@@ -315,8 +315,8 @@ functions:
           name: abstractplay-${self:provider.stage}-records-rec-analytics
           description: Nightly recommendation impression funnel analytics
           enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
-          # 3am UTC daily (live DynamoDB scan of RECOMMENDS# events)
-          schedule: cron(0 3 * * ? *)
+          # 03:45 UTC daily — after `records` writes recommendations/analytics/ingest/latest.json
+          schedule: cron(45 3 * * ? *)
 
   records-manifest:
     handler: src/functions/records-manifest.handler
