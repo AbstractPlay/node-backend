@@ -3,15 +3,17 @@
 /**
  * Purge arena soak feedback rows (ARENAFB#*) from DynamoDB.
  *
+ * One partition per user (pk = ARENAFB#<userId>). Discovers rows via USER directory
+ * Query and per-user partition Query — no full-table Scan.
+ *
  *   node scripts/purge-arena-feedback.mjs [--stage dev|prod] [--dry-run] [--user-id <cognitoSub>]
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
-  QueryCommand,
-  ScanCommand,
 } from '@aws-sdk/lib-dynamodb';
+import { queryPartitionItems } from './lib/ddb-query-partition.mjs';
 
 const PK_PREFIX = 'ARENAFB#';
 const STAGES = {
@@ -41,41 +43,44 @@ function parseArgs(argv) {
   return { stage, dryRun, userId };
 }
 
-async function queryPartition(docClient, tableName, pk) {
-  const items = [];
-  let lastKey;
-  do {
-    const page = await docClient.send(new QueryCommand({
-      TableName: tableName,
-      KeyConditionExpression: '#pk = :pk',
-      ExpressionAttributeNames: { '#pk': 'pk' },
-      ExpressionAttributeValues: { ':pk': pk },
-      ExclusiveStartKey: lastKey,
-    }));
-    items.push(...(page.Items ?? []));
-    lastKey = page.LastEvaluatedKey;
-  } while (lastKey);
-  return items;
+async function queryAllUserIds(docClient, tableName) {
+  const userIds = [];
+  await queryPartitionItems(docClient, tableName, 'USER', {
+    expressionAttributeNames: { '#sk': 'sk' },
+    projectionExpression: '#pk, #sk',
+    onPage: (page) => {
+      for (const item of page) {
+        if (item.sk) {
+          userIds.push(String(item.sk));
+        }
+      }
+      if (userIds.length > 0 && userIds.length % 500 === 0) {
+        process.stdout.write(`\r  queried USER rows: ${userIds.length}`);
+      }
+    },
+  });
+  if (userIds.length >= 500) {
+    process.stdout.write('\n');
+  }
+  return userIds;
 }
 
-async function scanPartitions(docClient, tableName) {
-  const keys = new Set();
-  let lastKey;
-  do {
-    const page = await docClient.send(new ScanCommand({
-      TableName: tableName,
-      FilterExpression: 'begins_with(#pk, :prefix)',
-      ExpressionAttributeNames: { '#pk': 'pk' },
-      ExpressionAttributeValues: { ':prefix': PK_PREFIX },
-      ProjectionExpression: '#pk',
-      ExclusiveStartKey: lastKey,
-    }));
-    for (const item of page.Items ?? []) {
-      if (item.pk) keys.add(item.pk);
+async function collectArenaFeedbackKeys(docClient, tableName, userIds) {
+  const keys = [];
+  let partitionsWithRows = 0;
+  for (const id of userIds) {
+    const rows = await queryPartitionItems(docClient, tableName, `${PK_PREFIX}${id}`, {
+      expressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
+      projectionExpression: '#pk, #sk',
+    });
+    if (rows.length > 0) {
+      partitionsWithRows += 1;
+      for (const row of rows) {
+        keys.push({ pk: row.pk, sk: row.sk });
+      }
     }
-    lastKey = page.LastEvaluatedKey;
-  } while (lastKey);
-  return [...keys];
+  }
+  return { keys, partitionsWithRows };
 }
 
 async function batchDelete(docClient, tableName, keys, dryRun) {
@@ -101,12 +106,13 @@ async function main() {
     profile,
   }));
 
-  const partitions = userId ? [`${PK_PREFIX}${userId}`] : await scanPartitions(docClient, table);
-  const keys = [];
-  for (const pk of partitions) {
-    for (const row of await queryPartition(docClient, table, pk)) {
-      keys.push({ pk: row.pk, sk: row.sk });
-    }
+  const userIds = userId !== undefined ? [userId] : await queryAllUserIds(docClient, table);
+  const { keys, partitionsWithRows } = await collectArenaFeedbackKeys(docClient, table, userIds);
+
+  if (userId === undefined) {
+    console.log(
+      `Checked ${userIds.length} USER id(s); ${partitionsWithRows} had ARENAFB# row(s)`,
+    );
   }
 
   console.log(`Stage ${stage}: ${keys.length} ARENAFB# item(s)${dryRun ? ' (dry run)' : ''}`);

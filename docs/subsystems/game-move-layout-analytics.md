@@ -69,12 +69,15 @@ Implementation: [`lib/layoutEvents.ts`](../../lib/layoutEvents.ts), wired from [
 
 ## CLI dump
 
+Nightly **`records`** writes **`gamemove-layout/ingest/latest.json`** on the private ops bucket during the ION export pass (same stream as recommendation ingest). The dump script reads that artifact — **no DynamoDB Scan**.
+
 ```bash
 node scripts/dump-gamemove-layout-events.mjs --stage dev
 node scripts/dump-gamemove-layout-events.mjs --stage prod --from 2026-09-01 --to 2026-09-30 --out scratch/layout-events.jsonl
+aws s3 cp s3://private-ops-153672715141-us-east-1-an/gamemove-layout/ingest/latest.json -  # optional direct inspect
 ```
 
-- Default: all time, JSONL to stdout.
+- Default: all events in the latest ingest snapshot, JSONL to stdout.
 - `--from` / `--to`: inclusive UTC calendar days on server `ts`.
 - `--event session_start|layout_switch` optional filter.
 - `--format json` for a single JSON array.
