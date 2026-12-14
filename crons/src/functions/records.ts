@@ -49,10 +49,17 @@ import {
     ingestTournamentDumpItem,
     writeTournamentIngestOutputs,
 } from "../ingest/tournamentIngest.js";
+import {
+    buildRecEventsIngestArtifact,
+    createRecEventsIngestState,
+    ingestRecEventsDumpItem,
+    writeRecEventsIngestArtifact,
+} from "../ingest/recEventsIngest.js";
 
 const REGION = "us-east-1";
 const s3 = new S3Client({region: REGION});
 const REC_BUCKET = "records.abstractplay.com";
+const OPS_BUCKET = "private-ops-153672715141-us-east-1-an";
 
 function ingestRecordsDumpItem(
     rec: Record<string, unknown>,
@@ -68,10 +75,12 @@ function ingestRecordsDumpItem(
         registeredBots: Set<string>;
         cooccur: ReturnType<typeof createCooccurIngestState>;
         tournament: ReturnType<typeof createTournamentIngestState>;
+        recEvents: ReturnType<typeof createRecEventsIngestState>;
     },
 ): void {
     ingestCooccurDumpItem(ctx.cooccur, rec);
     ingestTournamentDumpItem(ctx.tournament, rec);
+    ingestRecEventsDumpItem(ctx.recEvents, rec);
 
     const pk = rec.pk;
     if (pk === "GAME" && typeof rec.sk === "string" && rec.sk.includes("#1#")) {
@@ -131,6 +140,7 @@ export const handler: Handler = async (event: any, context?: any) => {
     const registeredBots = seedRegisteredBotIdsForRecords();
     const cooccur = createCooccurIngestState();
     const tournament = createTournamentIngestState();
+    const recEvents = createRecEventsIngestState();
 
     await streamDumpExportItems(s3, exportRef.dataFiles, item => {
         ingestRecordsDumpItem(item, {
@@ -145,8 +155,19 @@ export const handler: Handler = async (event: any, context?: any) => {
             registeredBots,
             cooccur,
             tournament,
+            recEvents,
         });
     });
+
+    const recEventsArtifact = buildRecEventsIngestArtifact(recEvents, {
+        exportUid: exportRef.uid,
+        exportAsOf: exportRef.asOfIso,
+    });
+    const recEventsBytes = await writeRecEventsIngestArtifact(s3, OPS_BUCKET, recEventsArtifact);
+    console.log(
+        `Wrote recommendation ingest artifact (${recEventsBytes} bytes, `
+            + `${recEventsArtifact.eventCount} RECOMMENDS# rows from export ${exportRef.uid})`,
+    );
 
     await writeLatestDumpExportPointer(s3, exportRef);
 

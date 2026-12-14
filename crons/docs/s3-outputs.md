@@ -153,6 +153,7 @@ Not served via CloudFront. IAM-restricted.
 
 | Key pattern | Producer | Description |
 |-------------|----------|-------------|
+| `recommendations/analytics/ingest/latest.json` | `records` | `RECOMMENDS#` rows from latest ION export (input to analytics) |
 | `recommendations/analytics/_state.json` | `records-rec-analytics` | Watermark and dedupe state |
 | `recommendations/analytics/daily/YYYY-MM-DD.json` | `records-rec-analytics` | UTC daily impression rollups |
 | `recommendations/analytics/summary.json` | `records-rec-analytics` | Latest window + rolling 7d/30d |
