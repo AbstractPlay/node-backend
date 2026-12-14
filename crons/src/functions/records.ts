@@ -14,7 +14,7 @@ import { enApgames, enApresults } from "../utils/gameslibEnLocaleBundles.js";
 import { findTournamentForGame } from "../utils/recordTournament.js";
 import { ladderEventLabelForGame, type LadderDumpRow } from "../utils/recordLadder.js";
 import { tournamentRecordRound } from "../utils/tournamentRecordRound.js";
-import { putRecordsJson } from "../utils/recordsJson.js";
+import { getRecordsJson, putRecordsJson } from "../utils/recordsJson.js";
 import { skipCompletedGameWithoutState } from "../utils/completedGameRec.js";
 import { buildGameRecordForDumpRow } from "../utils/archiveGameRecord.js";
 import { pruneOrphanMetaShards } from "../utils/pruneMetaShards.js";
@@ -32,10 +32,19 @@ import type {
 } from "@backend/lib/ladders/types.js";
 import { buildLadderStats } from "./summarizeLadder.js";
 import {
-    readLatestDumpExport,
+    readDumpExport,
     streamDumpExportItems,
     writeLatestDumpExportPointer,
 } from "../utils/dumpExport.js";
+import {
+    resolveIngestPlan,
+    shouldRunIngestBuilder,
+    type ResolvedIngestPlan,
+} from "../ingest/ingestPlan.js";
+import {
+    shouldCollectGameForMoveTimes,
+} from "../ingest/moveTimesIngest.js";
+import { writeTtmAndMoveTimesOutputs } from "../ingest/timingIngest.js";
 import {
     buildCooccurArtifactFromState,
     cooccurIngestStats,
@@ -70,7 +79,9 @@ const OPS_BUCKET = "private-ops-153672715141-us-east-1-an";
 function ingestRecordsDumpItem(
     rec: Record<string, unknown>,
     ctx: {
+        plan: ResolvedIngestPlan;
         justGames: GameRec[];
+        moveTimeGames: GameRec[];
         tournaments: Tournament[];
         ladders: LadderDumpRow[];
         ladderPlayers: LadderPlayerRecord[];
@@ -85,37 +96,69 @@ function ingestRecordsDumpItem(
         layoutEvents: ReturnType<typeof createLayoutEventsIngestState>;
     },
 ): void {
-    ingestCooccurDumpItem(ctx.cooccur, rec);
-    ingestTournamentDumpItem(ctx.tournament, rec);
-    ingestRecEventsDumpItem(ctx.recEvents, rec);
-    ingestLayoutEventsDumpItem(ctx.layoutEvents, rec);
+    if (shouldRunIngestBuilder(ctx.plan, 'cooccur')) {
+        ingestCooccurDumpItem(ctx.cooccur, rec);
+    }
+    if (shouldRunIngestBuilder(ctx.plan, 'tournament')) {
+        ingestTournamentDumpItem(ctx.tournament, rec);
+    }
+    if (shouldRunIngestBuilder(ctx.plan, 'recEvents')) {
+        ingestRecEventsDumpItem(ctx.recEvents, rec);
+    }
+    if (shouldRunIngestBuilder(ctx.plan, 'layoutEvents')) {
+        ingestLayoutEventsDumpItem(ctx.layoutEvents, rec);
+    }
 
     const pk = rec.pk;
+    const wantCompletedGame =
+        shouldRunIngestBuilder(ctx.plan, 'records')
+        || shouldRunIngestBuilder(ctx.plan, 'ttm');
+    const wantLadderRows =
+        shouldRunIngestBuilder(ctx.plan, 'records')
+        || shouldRunIngestBuilder(ctx.plan, 'ladder');
+    const wantRecordsContext = shouldRunIngestBuilder(ctx.plan, 'records');
+
     if (pk === "GAME" && typeof rec.sk === "string" && rec.sk.includes("#1#")) {
         if (skipCompletedGameWithoutState(rec)) {
             return;
         }
-        ctx.justGames.push(rec as GameRec);
-    } else if (pk === "TOURNAMENT" || pk === "COMPLETEDTOURNAMENT") {
+        if (wantCompletedGame) {
+            ctx.justGames.push(rec as GameRec);
+        }
+    }
+    if (pk === "GAME" && shouldRunIngestBuilder(ctx.plan, 'moveTimes') && shouldCollectGameForMoveTimes(rec)) {
+        ctx.moveTimeGames.push(rec as GameRec);
+    }
+    if (!wantRecordsContext && !wantLadderRows) {
+        return;
+    }
+    if (wantRecordsContext && (pk === "TOURNAMENT" || pk === "COMPLETEDTOURNAMENT")) {
         ctx.tournaments.push(rec as Tournament);
-    } else if (pk === "LADDER") {
+    } else if (wantLadderRows && pk === "LADDER") {
         ctx.ladders.push(rec as LadderDumpRow);
-    } else if (pk === "LADDERPLAYER") {
+    } else if (wantLadderRows && pk === "LADDERPLAYER") {
         ctx.ladderPlayers.push(rec as LadderPlayerRecord);
-    } else if (pk === "LADDERGAME") {
+    } else if (wantLadderRows && pk === "LADDERGAME") {
         ctx.ladderGames.push(rec as LadderGameRecord);
-    } else if (pk === "LADDEREVENT") {
+    } else if (wantLadderRows && pk === "LADDEREVENT") {
         ctx.ladderEvents.push(rec as LadderEventRecord);
-    } else if (pk === "ORGEVENT") {
+    } else if (wantRecordsContext && pk === "ORGEVENT") {
         ctx.events.push(rec as OrgEvent);
-    } else if (pk === "ORGEVENTGAME") {
+    } else if (wantRecordsContext && pk === "ORGEVENTGAME") {
         ctx.eventGames.push(rec as OrgEventGame);
-    } else if (pk === "BOT" && typeof rec.sk === "string") {
+    } else if (wantRecordsContext && pk === "BOT" && typeof rec.sk === "string") {
         ctx.registeredBots.add(rec.sk);
     }
 }
 
-export const handler: Handler = async (event: any, context?: any) => {
+export const handler: Handler = async (event: unknown) => {
+  const plan = resolveIngestPlan(event);
+  const runRecords = shouldRunIngestBuilder(plan, 'records');
+  const runLadder = shouldRunIngestBuilder(plan, 'ladder');
+  const runTtm = shouldRunIngestBuilder(plan, 'ttm');
+  const runMoveTimes = shouldRunIngestBuilder(plan, 'moveTimes');
+  console.log(`Dump ingest builders: ${[...plan.builders].join(', ')}`);
+
   const i18nInstance = i18next as unknown as i18n;
   await (i18nInstance
   .init({
@@ -131,13 +174,14 @@ export const handler: Handler = async (event: any, context?: any) => {
         bundles: { apgames: enApgames, apresults: enApresults },
     });
 
-    const exportRef = await readLatestDumpExport(s3);
+    const exportRef = await readDumpExport(s3, { exportUid: plan.exportUid });
     console.log(
         `Dump export uid ${exportRef.uid} (${exportRef.dataFiles.length} data files); `
             + `asOf ${exportRef.asOfIso}`,
     );
 
     const justGames: GameRec[] = [];
+    const moveTimeGames: GameRec[] = [];
     const tournaments: Tournament[] = [];
     const ladders: LadderDumpRow[] = [];
     const ladderPlayers: LadderPlayerRecord[] = [];
@@ -153,7 +197,9 @@ export const handler: Handler = async (event: any, context?: any) => {
 
     await streamDumpExportItems(s3, exportRef.dataFiles, item => {
         ingestRecordsDumpItem(item, {
+            plan,
             justGames,
+            moveTimeGames,
             tournaments,
             ladders,
             ladderPlayers,
@@ -169,6 +215,9 @@ export const handler: Handler = async (event: any, context?: any) => {
         });
     });
 
+    await writeLatestDumpExportPointer(s3, exportRef);
+
+    if (shouldRunIngestBuilder(plan, 'recEvents')) {
     const recEventsArtifact = buildRecEventsIngestArtifact(recEvents, {
         exportUid: exportRef.uid,
         exportAsOf: exportRef.asOfIso,
@@ -178,7 +227,9 @@ export const handler: Handler = async (event: any, context?: any) => {
         `Wrote recommendation ingest artifact (${recEventsBytes} bytes, `
             + `${recEventsArtifact.eventCount} RECOMMENDS# rows from export ${exportRef.uid})`,
     );
+    }
 
+    if (shouldRunIngestBuilder(plan, 'layoutEvents')) {
     const layoutEventsArtifact = buildLayoutEventsIngestArtifact(layoutEvents, {
         exportUid: exportRef.uid,
         exportAsOf: exportRef.asOfIso,
@@ -188,18 +239,22 @@ export const handler: Handler = async (event: any, context?: any) => {
         `Wrote layout events ingest artifact (${layoutEventsBytes} bytes, `
             + `${layoutEventsArtifact.eventCount} LAYOUTEVT# rows from export ${exportRef.uid})`,
     );
-
-    await writeLatestDumpExportPointer(s3, exportRef);
+    }
 
     console.log(`Found ${justGames.length} completed GAME records`);
+    if (runMoveTimes) {
+        console.log(`Found ${moveTimeGames.length} GAME rows for move-times`);
+    }
     console.log(`Found ${registeredBots.size} registered bots`);
 
+    if (shouldRunIngestBuilder(plan, 'cooccur')) {
     const cooccurStats = cooccurIngestStats(cooccur);
     console.log(
         `Co-occurrence input: ${cooccurStats.playerCount} players, `
             + `${cooccurStats.withCompletedGames} with completed games, `
             + `${cooccurStats.withStars} with stars`,
     );
+    }
 
     // for each game, generate a game record and categorize it
     const pushToMap = (m: Map<string, any[]>, key: string, value: any) => {
@@ -215,7 +270,7 @@ export const handler: Handler = async (event: any, context?: any) => {
     const userRecs = new Map<string, APGameRecord[]>();
     const eventRecs = new Map<string, APGameRecord[]>();
     let recordsOmitted = 0;
-    for (const gdata of justGames) {
+    if (runRecords) for (const gdata of justGames) {
         let event: string|null = null;
         let round: string|null = null;
         if (gdata.tournament !== undefined) {
@@ -272,72 +327,101 @@ export const handler: Handler = async (event: any, context?: any) => {
             }
         }
     }
-    console.log(`allRecs: ${allRecs.length}, metaRecs: ${[...metaRecs.keys()].length}, userRecs: ${[...userRecs.keys()].length}, eventRecs: ${[...eventRecs.keys()].length}, recordsOmitted: ${recordsOmitted}`);
+    if (runRecords) {
+        console.log(`allRecs: ${allRecs.length}, metaRecs: ${[...metaRecs.keys()].length}, userRecs: ${[...userRecs.keys()].length}, eventRecs: ${[...eventRecs.keys()].length}, recordsOmitted: ${recordsOmitted}`);
 
-    // write files to S3
-    await putRecordsJson(s3, "ALL.json", allRecs);
-    console.log("All records done");
-    for (const [meta, recs] of metaRecs.entries()) {
-        await putRecordsJson(s3, `meta/${meta}.json`, recs);
-    }
-    console.log("Meta games done");
-    for (const [player, recs] of userRecs.entries()) {
-        await putRecordsJson(s3, `player/${player}.json`, recs);
-    }
-    console.log("Player recs done");
-    const canonicalAiai = aiaiBotRecordsCanonicalPlayerId();
-    if (canonicalAiai.length > 0) {
-        const legacyShard = `player/${LEGACY_AIAI_BOT_PLAYER_ID}.json`;
-        try {
-            await s3.send(new DeleteObjectCommand({
-                Bucket: REC_BUCKET,
-                Key: legacyShard,
-            }));
-            console.log(`Removed legacy AiAi player shard ${legacyShard} (canonical ${canonicalAiai})`);
-        } catch (err) {
-            console.error(`Failed to delete legacy player shard ${legacyShard}`, err);
+        await putRecordsJson(s3, "ALL.json", allRecs);
+        console.log("All records done");
+        for (const [meta, recs] of metaRecs.entries()) {
+            await putRecordsJson(s3, `meta/${meta}.json`, recs);
         }
+        console.log("Meta games done");
+        for (const [player, recs] of userRecs.entries()) {
+            await putRecordsJson(s3, `player/${player}.json`, recs);
+        }
+        console.log("Player recs done");
+        const canonicalAiai = aiaiBotRecordsCanonicalPlayerId();
+        if (canonicalAiai.length > 0) {
+            const legacyShard = `player/${LEGACY_AIAI_BOT_PLAYER_ID}.json`;
+            try {
+                await s3.send(new DeleteObjectCommand({
+                    Bucket: REC_BUCKET,
+                    Key: legacyShard,
+                }));
+                console.log(`Removed legacy AiAi player shard ${legacyShard} (canonical ${canonicalAiai})`);
+            } catch (err) {
+                console.error(`Failed to delete legacy player shard ${legacyShard}`, err);
+            }
+        }
+        for (const [eventid, recs] of eventRecs.entries()) {
+            await putRecordsJson(s3, `event/${eventid}.json`, recs);
+        }
+        console.log("Event recs done");
+
+        const pruned = await pruneOrphanMetaShards(s3, REC_BUCKET, new Set(metaRecs.keys()));
+        console.log(`Pruned ${pruned.length} orphan meta shard(s)`);
     }
-    for (const [eventid, recs] of eventRecs.entries()) {
-        await putRecordsJson(s3, `event/${eventid}.json`, recs);
+
+    if (shouldRunIngestBuilder(plan, 'cooccur')) {
+        const cooccurArtifact = buildCooccurArtifactFromState(cooccur, new Date().toISOString());
+        const cooccurBytes = await putRecordsJson(s3, COOCCUR_RECORDS_KEY, cooccurArtifact);
+        console.log(
+            `Wrote ${COOCCUR_RECORDS_KEY} (${cooccurBytes} bytes, `
+                + `${Object.keys(cooccurArtifact.games).length} games with PMI neighbors)`,
+        );
     }
-    console.log("Event recs done");
 
-    const pruned = await pruneOrphanMetaShards(s3, REC_BUCKET, new Set(metaRecs.keys()));
-    console.log(`Pruned ${pruned.length} orphan meta shard(s)`);
+    if (shouldRunIngestBuilder(plan, 'tournament')) {
+        const tournamentOutputs = buildTournamentIngestOutputs(tournament);
+        console.log(
+            `Tournament ingest: ${tournamentOutputs.summary.length} summary entries; `
+                + `${tournamentOutputs.individual.size} individual entries`,
+        );
+        await writeTournamentIngestOutputs(s3, tournamentOutputs);
+        console.log("Tournament summary and per-player shards done");
+    }
 
-    const cooccurArtifact = buildCooccurArtifactFromState(cooccur, new Date().toISOString());
-    const cooccurBytes = await putRecordsJson(s3, COOCCUR_RECORDS_KEY, cooccurArtifact);
-    console.log(
-        `Wrote ${COOCCUR_RECORDS_KEY} (${cooccurBytes} bytes, `
-            + `${Object.keys(cooccurArtifact.games).length} games with PMI neighbors)`,
-    );
+    if (runLadder) {
+        console.log("Building ladder stats");
+        const dumpExportAsOf = exportRef.asOfIso;
+        const asOfMs = exportRef.asOfMs;
+        const ladderStats = buildLadderStats({
+            ladders: ladders as LadderRecord[],
+            players: ladderPlayers,
+            games: ladderGames,
+            events: ladderEvents,
+            dumpExportAsOf,
+            dumpExportUid: exportRef.uid,
+        }, asOfMs);
+        const ladderStatsBytes = await putRecordsJson(s3, "ladder-stats.json", ladderStats);
+        console.log(
+            `Wrote ladder-stats.json (${ladderStatsBytes} bytes); `
+                + `${ladderStats.activeLadderCount} active ladders, `
+                + `${ladderStats.uniqueActiveParticipantCount} participants`,
+        );
+    }
 
-    const tournamentOutputs = buildTournamentIngestOutputs(tournament);
-    console.log(
-        `Tournament ingest: ${tournamentOutputs.summary.length} summary entries; `
-            + `${tournamentOutputs.individual.size} individual entries`,
-    );
-    await writeTournamentIngestOutputs(s3, tournamentOutputs);
-    console.log("Tournament summary and per-player shards done");
-
-    console.log("Building ladder stats");
-    const dumpExportAsOf = exportRef.asOfIso;
-    const asOfMs = exportRef.asOfMs;
-    const ladderStats = buildLadderStats({
-        ladders: ladders as LadderRecord[],
-        players: ladderPlayers,
-        games: ladderGames,
-        events: ladderEvents,
-        dumpExportAsOf,
-        dumpExportUid: exportRef.uid,
-    }, asOfMs);
-    const ladderStatsBytes = await putRecordsJson(s3, "ladder-stats.json", ladderStats);
-    console.log(
-        `Wrote ladder-stats.json (${ladderStatsBytes} bytes); `
-            + `${ladderStats.activeLadderCount} active ladders, `
-            + `${ladderStats.uniqueActiveParticipantCount} participants`,
-    );
+    if (runTtm || runMoveTimes) {
+        let histogramAllRecs: APGameRecord[] | undefined = runRecords ? allRecs : undefined;
+        let histogramOriginFallbackMs: number | undefined;
+        if (runMoveTimes && !runRecords) {
+            try {
+                const { data } = await getRecordsJson<APGameRecord[]>(s3, 'ALL.json');
+                histogramAllRecs = data;
+            } catch (err) {
+                console.log(`Could not load ALL.json for weekly mover bucket origin; using 1y cutoff: ${err}`);
+                histogramOriginFallbackMs = Date.now() - 365 * 24 * 60 * 60 * 1000;
+            }
+        }
+        await writeTtmAndMoveTimesOutputs(s3, {
+            runTtm,
+            runMoveTimes,
+            completedGames: justGames,
+            moveTimeGames,
+            histogramAllRecs,
+            histogramOriginFallbackMs,
+        });
+    }
 
     console.log("ALL DONE");
   })

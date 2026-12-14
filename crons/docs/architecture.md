@@ -14,8 +14,8 @@ Defined in [`serverless.yml`](../serverless.yml). Schedules are **daily** unless
 |----------|----------------------|------|
 | `dumpdb` | Daily 00:00 | Export prod DynamoDB to S3 |
 | `records` | Daily 03:00 | Build game records from dump |
-| `records-ttm` | Daily 03:00 | Per-player time-to-move arrays |
-| `records-move-times` | Daily 03:00 | Move activity histograms |
+| `records-ttm` | Manual only | Per-player time-to-move arrays (merged into `records` @ 03:00) |
+| `records-move-times` | Manual only | Move activity histograms (merged into `records` @ 03:00) |
 | `records-cooccur` | Manual only | PMI co-occurrence (merged into `records` @ 03:00) |
 | `records-rec-analytics` | Daily 03:45 | Recommendation impression funnel analytics (ops S3; reads ingest artifact from `records`) |
 | `tournament-data` | Manual only | Tournament summaries (merged into `records` @ 03:00) |

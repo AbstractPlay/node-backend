@@ -141,6 +141,26 @@ export async function writeLatestDumpExportPointer(
  * Resolves the newest completed export. Prefers `AWSDynamoDB/latest-export.json`
  * when present; falls back to a full bucket listing by manifest LastModified.
  */
+export function resolveDumpExportByUid(allContents: _Object[], uid: string): ResolvedDumpExport {
+  const manifestKey = `AWSDynamoDB/${uid}/manifest-summary.json`;
+  const manifest = allContents.find(c => c.Key === manifestKey);
+  if (manifest?.Key === undefined) {
+    throw new Error(`No manifest-summary.json for export uid "${uid}"`);
+  }
+  const dataFiles = dumpDataFilesForUid(allContents, uid);
+  if (dataFiles.length === 0) {
+    throw new Error(`No data/*.ion.gz files for export uid "${uid}"`);
+  }
+  const asOfMs = manifest.LastModified?.getTime() ?? Date.now();
+  return {
+    uid,
+    manifestKey,
+    asOfMs,
+    asOfIso: manifest.LastModified?.toISOString() ?? new Date(asOfMs).toISOString(),
+    dataFiles,
+  };
+}
+
 export async function readLatestDumpExport(s3: S3Client): Promise<ResolvedDumpExport> {
   const pointer = await readLatestDumpExportPointer(s3);
   if (pointer !== null && pointer.dataFileKeys.length > 0) {
@@ -154,6 +174,18 @@ export async function readLatestDumpExport(s3: S3Client): Promise<ResolvedDumpEx
   }
   const allContents = await listDumpBucketObjects(s3);
   return resolveDumpExportFromListing(allContents);
+}
+
+/** Latest export by pointer/listing, or a pinned uid (ops re-run). */
+export async function readDumpExport(
+  s3: S3Client,
+  opts?: { exportUid?: string },
+): Promise<ResolvedDumpExport> {
+  if (opts?.exportUid !== undefined && opts.exportUid.length > 0) {
+    const allContents = await listDumpBucketObjects(s3);
+    return resolveDumpExportByUid(allContents, opts.exportUid);
+  }
+  return readLatestDumpExport(s3);
 }
 
 export async function streamDumpExportItems(
