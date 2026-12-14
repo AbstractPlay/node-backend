@@ -115,10 +115,12 @@ provider:
   iam:
     role:
       statements:
+        # DynamoDB: no dynamodb:Scan on the Lambda role — full-table scans are too expensive.
+        # Batch jobs use dump ingest (e.g. recommendations/analytics) or partition Query.
+        # Ops scripts use developer credentials, not this role. Re-add Scan only with explicit human approval.
         - Effect: Allow
           Action:
             - dynamodb:Query
-            - dynamodb:Scan
             - dynamodb:GetItem
             - dynamodb:BatchGetItem
             - dynamodb:PutItem
