@@ -9,6 +9,8 @@ export const DUMP_INGEST_BUILDER_IDS = [
     'moveTimes',
     'recEvents',
     'layoutEvents',
+    'thumbnails',
+    'opsCandidates',
 ] as const;
 
 export type DumpIngestBuilderId = typeof DUMP_INGEST_BUILDER_IDS[number];

@@ -70,6 +70,25 @@ import {
     ingestLayoutEventsDumpItem,
     writeLayoutEventsIngestArtifact,
 } from "../ingest/layoutEventsIngest.js";
+import {
+    createThumbnailCandidatesIngestState,
+    ingestThumbnailCandidatesDumpItem,
+    writeThumbnailCandidatesArtifacts,
+} from "../ingest/thumbnailCandidatesIngest.js";
+import {
+    buildOpsCandidatesIngestArtifact,
+    createOpsCandidatesIngestState,
+    ingestOpsCandidatesDumpItem,
+    writeOpsCandidatesIngestArtifact,
+} from "../ingest/opsCandidatesIngest.js";
+
+const DEFAULT_ABANDONED_ACCOUNT_INACTIVE_MS = 365 * 24 * 60 * 60 * 1000;
+
+function inactiveBeforeMsFromEnv(): number {
+    const raw = process.env.ABANDONED_ACCOUNT_INACTIVE_MS;
+    const ms = raw !== undefined ? Number(raw) : DEFAULT_ABANDONED_ACCOUNT_INACTIVE_MS;
+    return Number.isFinite(ms) ? ms : DEFAULT_ABANDONED_ACCOUNT_INACTIVE_MS;
+}
 
 const REGION = "us-east-1";
 const s3 = new S3Client({region: REGION});
@@ -94,8 +113,16 @@ function ingestRecordsDumpItem(
         tournament: ReturnType<typeof createTournamentIngestState>;
         recEvents: ReturnType<typeof createRecEventsIngestState>;
         layoutEvents: ReturnType<typeof createLayoutEventsIngestState>;
+        thumbnailCandidates: ReturnType<typeof createThumbnailCandidatesIngestState>;
+        opsCandidates: ReturnType<typeof createOpsCandidatesIngestState>;
     },
 ): void {
+    if (shouldRunIngestBuilder(ctx.plan, 'opsCandidates')) {
+        ingestOpsCandidatesDumpItem(ctx.opsCandidates, rec);
+    }
+    if (shouldRunIngestBuilder(ctx.plan, 'thumbnails')) {
+        ingestThumbnailCandidatesDumpItem(ctx.thumbnailCandidates, rec);
+    }
     if (shouldRunIngestBuilder(ctx.plan, 'cooccur')) {
         ingestCooccurDumpItem(ctx.cooccur, rec);
     }
@@ -194,6 +221,8 @@ export const handler: Handler = async (event: unknown) => {
     const tournament = createTournamentIngestState();
     const recEvents = createRecEventsIngestState();
     const layoutEvents = createLayoutEventsIngestState();
+    const thumbnailCandidates = createThumbnailCandidatesIngestState();
+    const opsCandidates = createOpsCandidatesIngestState();
 
     await streamDumpExportItems(s3, exportRef.dataFiles, item => {
         ingestRecordsDumpItem(item, {
@@ -212,6 +241,8 @@ export const handler: Handler = async (event: unknown) => {
             tournament,
             recEvents,
             layoutEvents,
+            thumbnailCandidates,
+            opsCandidates,
         });
     });
 
@@ -398,6 +429,33 @@ export const handler: Handler = async (event: unknown) => {
             `Wrote ladder-stats.json (${ladderStatsBytes} bytes); `
                 + `${ladderStats.activeLadderCount} active ladders, `
                 + `${ladderStats.uniqueActiveParticipantCount} participants`,
+        );
+    }
+
+    if (shouldRunIngestBuilder(plan, 'thumbnails')) {
+        const thumbWritten = await writeThumbnailCandidatesArtifacts(s3, thumbnailCandidates, {
+            exportUid: exportRef.uid,
+            exportAsOf: exportRef.asOfIso,
+        });
+        console.log(
+            `Wrote thumbnail candidate artifacts (${thumbWritten.metaCount} metas, `
+                + `manifest ${thumbWritten.manifestBytes} bytes)`,
+        );
+    }
+
+    if (shouldRunIngestBuilder(plan, 'opsCandidates')) {
+        const inactiveBeforeMs = inactiveBeforeMsFromEnv();
+        const opsArtifact = buildOpsCandidatesIngestArtifact(opsCandidates, {
+            exportUid: exportRef.uid,
+            exportAsOf: exportRef.asOfIso,
+            inactiveBeforeMs,
+        });
+        const opsBytes = await writeOpsCandidatesIngestArtifact(s3, OPS_BUCKET, opsArtifact);
+        console.log(
+            `Wrote ops candidates ingest artifact (${opsBytes} bytes; `
+                + `${opsArtifact.dashboardCruftUserIds.length} dashboard cruft users, `
+                + `${opsArtifact.abandonedAccountDeletion.candidates.length} abandoned-delete candidates `
+                + `from export ${exportRef.uid})`,
         );
     }
 

@@ -4,7 +4,7 @@ import { resolveIngestPlan, shouldRunIngestBuilder } from './ingestPlan.js';
 describe('ingestPlan', () => {
     it('defaults to all builders when event is empty', () => {
         const plan = resolveIngestPlan({});
-        expect(plan.builders.size).toBe(8);
+        expect(plan.builders.size).toBe(10);
         expect(shouldRunIngestBuilder(plan, 'ttm')).toBe(true);
     });
 
