@@ -2,17 +2,12 @@
 
 import {
     DeleteObjectCommand,
-    GetObjectCommand,
-    ListObjectsV2Command,
     S3Client,
-    type _Object,
 } from "@aws-sdk/client-s3";
 import { Handler } from "aws-lambda";
 import { addResource } from '@abstractplay/gameslib';
 import { type APGameRecord } from '@abstractplay/recranks';
-import { gunzipSync, strFromU8 } from "fflate";
-import { load as loadIon } from "ion-js";
-import { type BasicRec, type GameRec, type Tournament, type OrgEvent, type OrgEventGame } from "types/index.js";
+import { type GameRec, type Tournament, type OrgEvent, type OrgEventGame } from "types/index.js";
 import i18next from "i18next";
 import type { i18n } from "i18next";
 import { enApgames, enApresults } from "../utils/gameslibEnLocaleBundles.js";
@@ -36,11 +31,72 @@ import type {
     LadderRecord,
 } from "@backend/lib/ladders/types.js";
 import { buildLadderStats } from "./summarizeLadder.js";
+import {
+    readLatestDumpExport,
+    streamDumpExportItems,
+    writeLatestDumpExportPointer,
+} from "../utils/dumpExport.js";
+import {
+    buildCooccurArtifactFromState,
+    cooccurIngestStats,
+    createCooccurIngestState,
+    COOCCUR_RECORDS_KEY,
+    ingestCooccurDumpItem,
+} from "../ingest/cooccurIngest.js";
+import {
+    buildTournamentIngestOutputs,
+    createTournamentIngestState,
+    ingestTournamentDumpItem,
+    writeTournamentIngestOutputs,
+} from "../ingest/tournamentIngest.js";
 
 const REGION = "us-east-1";
 const s3 = new S3Client({region: REGION});
-const DUMP_BUCKET = "abstractplay-db-dump";
 const REC_BUCKET = "records.abstractplay.com";
+
+function ingestRecordsDumpItem(
+    rec: Record<string, unknown>,
+    ctx: {
+        justGames: GameRec[];
+        tournaments: Tournament[];
+        ladders: LadderDumpRow[];
+        ladderPlayers: LadderPlayerRecord[];
+        ladderGames: LadderGameRecord[];
+        ladderEvents: LadderEventRecord[];
+        events: OrgEvent[];
+        eventGames: OrgEventGame[];
+        registeredBots: Set<string>;
+        cooccur: ReturnType<typeof createCooccurIngestState>;
+        tournament: ReturnType<typeof createTournamentIngestState>;
+    },
+): void {
+    ingestCooccurDumpItem(ctx.cooccur, rec);
+    ingestTournamentDumpItem(ctx.tournament, rec);
+
+    const pk = rec.pk;
+    if (pk === "GAME" && typeof rec.sk === "string" && rec.sk.includes("#1#")) {
+        if (skipCompletedGameWithoutState(rec)) {
+            return;
+        }
+        ctx.justGames.push(rec as GameRec);
+    } else if (pk === "TOURNAMENT" || pk === "COMPLETEDTOURNAMENT") {
+        ctx.tournaments.push(rec as Tournament);
+    } else if (pk === "LADDER") {
+        ctx.ladders.push(rec as LadderDumpRow);
+    } else if (pk === "LADDERPLAYER") {
+        ctx.ladderPlayers.push(rec as LadderPlayerRecord);
+    } else if (pk === "LADDERGAME") {
+        ctx.ladderGames.push(rec as LadderGameRecord);
+    } else if (pk === "LADDEREVENT") {
+        ctx.ladderEvents.push(rec as LadderEventRecord);
+    } else if (pk === "ORGEVENT") {
+        ctx.events.push(rec as OrgEvent);
+    } else if (pk === "ORGEVENTGAME") {
+        ctx.eventGames.push(rec as OrgEventGame);
+    } else if (pk === "BOT" && typeof rec.sk === "string") {
+        ctx.registeredBots.add(rec.sk);
+    }
+}
 
 export const handler: Handler = async (event: any, context?: any) => {
   const i18nInstance = i18next as unknown as i18n;
@@ -57,43 +113,13 @@ export const handler: Handler = async (event: any, context?: any) => {
     addResource("en", undefined, {
         bundles: { apgames: enApgames, apresults: enApresults },
     });
-    // scan bucket for data folder
-    const command = new ListObjectsV2Command({
-        Bucket: DUMP_BUCKET,
-    });
 
-    const allContents: _Object[] = [];
-    try {
-        let isTruncatedOuter = true;
+    const exportRef = await readLatestDumpExport(s3);
+    console.log(
+        `Dump export uid ${exportRef.uid} (${exportRef.dataFiles.length} data files); `
+            + `asOf ${exportRef.asOfIso}`,
+    );
 
-        while (isTruncatedOuter) {
-            const { Contents, IsTruncated: IsTruncatedInner, NextContinuationToken } =
-            await s3.send(command);
-            if (Contents === undefined) {
-            throw new Error(`Could not list the bucket contents`);
-            }
-            allContents.push(...Contents);
-            isTruncatedOuter = IsTruncatedInner || false;
-            command.input.ContinuationToken = NextContinuationToken;
-        }
-    } catch (err) {
-        console.error(err);
-    }
-
-    // find the latest `manifest-summary.json` file
-    const manifests = allContents.filter(c => c.Key?.includes("manifest-summary.json"));
-    manifests.sort((a, b) => b.LastModified!.toISOString().localeCompare(a.LastModified!.toISOString()));
-    const latest = manifests[0];
-    const match = latest.Key!.match(/^AWSDynamoDB\/(\S+)\/manifest-summary.json$/);
-    if (match === null) {
-        throw new Error(`Could not extract uid from "${latest.Key}"`);
-    }
-    // from there, extract the UID and list of associated data files
-    const uid = match[1];
-    const dataFiles = allContents.filter(c => c.Key?.includes(`${uid}/data/`) && c.Key?.endsWith(".ion.gz"));
-    console.log(`Found the following matching data files:\n${JSON.stringify(dataFiles, null, 2)}`);
-
-    // load the data from each data file, but only keep the GAME records
     const justGames: GameRec[] = [];
     const tournaments: Tournament[] = [];
     const ladders: LadderDumpRow[] = [];
@@ -103,76 +129,36 @@ export const handler: Handler = async (event: any, context?: any) => {
     const events: OrgEvent[] = [];
     const eventGames: OrgEventGame[] = [];
     const registeredBots = seedRegisteredBotIdsForRecords();
-    for (const file of dataFiles) {
-        console.log(`Loading ${file.Key}`);
-        const command = new GetObjectCommand({
-            Bucket: DUMP_BUCKET,
-            Key: file.Key,
-          });
+    const cooccur = createCooccurIngestState();
+    const tournament = createTournamentIngestState();
 
-          try {
-            const response = await s3.send(command);
-            // The Body object also has 'transformToByteArray' and 'transformToWebStream' methods.
-            const bytes = await response.Body?.transformToByteArray();
-            if (bytes !== undefined) {
-                const ion = gunzipSync(bytes);
-                console.log(`Processing ${ion.length} bytes`);
-                let sofar = "";
-                let ptr = 0;
-                const chunk = 1000000;
-                while (ptr < ion.length) {
-                    sofar += strFromU8(ion.slice(ptr, ptr + chunk));
-                    while (sofar.includes("}}\n")) {
-                        const idx = sofar.indexOf("}}\n");
-                        const line = sofar.substring(0, idx+2);
-                        sofar = sofar.substring(idx+3);
-                        try {
-                            const outerRec = loadIon(line);
-                            if (outerRec === null) {
-                                console.log(`Could not load ION record, usually because of an empty line.\nOffending line: "${line}"`)
-                            } else {
-                                const json = JSON.parse(JSON.stringify(outerRec)) as BasicRec;
-                                const rec = json.Item;
-                                if ( (rec.pk === "GAME") && (rec.sk.includes("#1#")) ) {
-                                    if (skipCompletedGameWithoutState(rec)) {
-                                        continue;
-                                    }
-                                    justGames.push(rec as GameRec);
-                                } else if (rec.pk === "TOURNAMENT" || rec.pk === "COMPLETEDTOURNAMENT") {
-                                    tournaments.push(rec as Tournament);
-                                } else if (rec.pk === "LADDER") {
-                                    ladders.push(rec as LadderDumpRow);
-                                } else if (rec.pk === "LADDERPLAYER") {
-                                    ladderPlayers.push(rec as LadderPlayerRecord);
-                                } else if (rec.pk === "LADDERGAME") {
-                                    ladderGames.push(rec as LadderGameRecord);
-                                } else if (rec.pk === "LADDEREVENT") {
-                                    ladderEvents.push(rec as LadderEventRecord);
-                                } else if (rec.pk === "ORGEVENT") {
-                                    events.push(rec as OrgEvent);
-                                } else if (rec.pk === "ORGEVENTGAME") {
-                                    eventGames.push(rec as OrgEventGame);
-                                } else if (rec.pk === "BOT") {
-                                    registeredBots.add(rec.sk);
-                                }
-                            }
-                        } catch (err) {
-                            console.log(`An error occurred while loading an ION record: ${line}`);
-                            console.error(err);
-                        }
-                    }
-                    ptr += chunk;
-                }
-            } else {
-                throw new Error(`Could not load bytes from ${file.Key}`);
-            }
-          } catch (err) {
-            console.log(`An error occured while reading data files. The specific file was ${JSON.stringify(file)}`)
-            console.error(err);
-          }
-    }
+    await streamDumpExportItems(s3, exportRef.dataFiles, item => {
+        ingestRecordsDumpItem(item, {
+            justGames,
+            tournaments,
+            ladders,
+            ladderPlayers,
+            ladderGames,
+            ladderEvents,
+            events,
+            eventGames,
+            registeredBots,
+            cooccur,
+            tournament,
+        });
+    });
+
+    await writeLatestDumpExportPointer(s3, exportRef);
+
     console.log(`Found ${justGames.length} completed GAME records`);
     console.log(`Found ${registeredBots.size} registered bots`);
+
+    const cooccurStats = cooccurIngestStats(cooccur);
+    console.log(
+        `Co-occurrence input: ${cooccurStats.playerCount} players, `
+            + `${cooccurStats.withCompletedGames} with completed games, `
+            + `${cooccurStats.withStars} with stars`,
+    );
 
     // for each game, generate a game record and categorize it
     const pushToMap = (m: Map<string, any[]>, key: string, value: any) => {
@@ -247,12 +233,6 @@ export const handler: Handler = async (event: any, context?: any) => {
     }
     console.log(`allRecs: ${allRecs.length}, metaRecs: ${[...metaRecs.keys()].length}, userRecs: ${[...userRecs.keys()].length}, eventRecs: ${[...eventRecs.keys()].length}, recordsOmitted: ${recordsOmitted}`);
 
-    // // only print the last 10 LoA records to console then quit
-    // const loa = metaRecs.get("loa")!.slice(-10);
-    // for (const rec of loa) {
-    //     console.log(JSON.stringify(rec.header))
-    // }
-
     // write files to S3
     await putRecordsJson(s3, "ALL.json", allRecs);
     console.log("All records done");
@@ -285,16 +265,31 @@ export const handler: Handler = async (event: any, context?: any) => {
     const pruned = await pruneOrphanMetaShards(s3, REC_BUCKET, new Set(metaRecs.keys()));
     console.log(`Pruned ${pruned.length} orphan meta shard(s)`);
 
+    const cooccurArtifact = buildCooccurArtifactFromState(cooccur, new Date().toISOString());
+    const cooccurBytes = await putRecordsJson(s3, COOCCUR_RECORDS_KEY, cooccurArtifact);
+    console.log(
+        `Wrote ${COOCCUR_RECORDS_KEY} (${cooccurBytes} bytes, `
+            + `${Object.keys(cooccurArtifact.games).length} games with PMI neighbors)`,
+    );
+
+    const tournamentOutputs = buildTournamentIngestOutputs(tournament);
+    console.log(
+        `Tournament ingest: ${tournamentOutputs.summary.length} summary entries; `
+            + `${tournamentOutputs.individual.size} individual entries`,
+    );
+    await writeTournamentIngestOutputs(s3, tournamentOutputs);
+    console.log("Tournament summary and per-player shards done");
+
     console.log("Building ladder stats");
-    const dumpExportAsOf = latest.LastModified?.toISOString();
-    const asOfMs = latest.LastModified?.getTime() ?? Date.now();
+    const dumpExportAsOf = exportRef.asOfIso;
+    const asOfMs = exportRef.asOfMs;
     const ladderStats = buildLadderStats({
         ladders: ladders as LadderRecord[],
         players: ladderPlayers,
         games: ladderGames,
         events: ladderEvents,
         dumpExportAsOf,
-        dumpExportUid: uid,
+        dumpExportUid: exportRef.uid,
     }, asOfMs);
     const ladderStatsBytes = await putRecordsJson(s3, "ladder-stats.json", ladderStats);
     console.log(
