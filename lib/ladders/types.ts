@@ -1,6 +1,3 @@
-import type { LadderDeltaTuning } from './delta.js';
-import { DEFAULT_LADDER_DELTA_TUNING } from './delta.js';
-
 export type LadderStatus = 'forming' | 'active' | 'suspended';
 
 export type LadderMembershipStatus = 'active' | 'left';
@@ -8,27 +5,16 @@ export type LadderMembershipStatus = 'active' | 'left';
 export type StartingPointsSource = 'rating_low' | 'initial_points_default';
 
 /** Platform ladder knobs in code (`effectiveLadderTuning()`). */
-export type LadderTuning = LadderDeltaTuning & {
-  paceThresholdHours: number;
-  paceMultiplierMax: number;
+export type LadderTuning = {
   maxConcurrentLadderGames: number;
   rematchCooldownDays: number;
-  decayAfterDaysNoActiveLadderGames: number;
-  decayRatePerDay: number;
-  challengeReachPercent: number;
   minActiveMembers: number;
   initialPointsDefault: number;
 };
 
 export const DEFAULT_LADDER_TUNING: LadderTuning = {
-  ...DEFAULT_LADDER_DELTA_TUNING,
-  paceThresholdHours: 12,
-  paceMultiplierMax: 1.15,
   maxConcurrentLadderGames: 7,
   rematchCooldownDays: 3,
-  decayAfterDaysNoActiveLadderGames: 45,
-  decayRatePerDay: 0.004,
-  challengeReachPercent: 20,
   minActiveMembers: 4,
   initialPointsDefault: 500,
 };

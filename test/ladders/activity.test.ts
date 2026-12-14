@@ -52,6 +52,9 @@ describe('getLadderActivityData', () => {
       }
       if (command instanceof QueryCommand) {
         const pk = command.input.ExpressionAttributeValues?.[':pk'];
+        if (pk === 'LADDEREVENT') {
+          return { Items: [] };
+        }
         if (pk === 'LADDERGAME') {
           return {
             Items: [
@@ -126,43 +129,38 @@ describe('getLadderActivityData', () => {
     ).toHaveLength(1);
   });
 
-  it('includes membership events when LADDER_RANK_MODE=ogs', async () => {
-    process.env.LADDER_RANK_MODE = 'ogs';
+  it('includes membership events from LADDEREVENT', async () => {
     const cutoff = NOW - LADDER_ACTIVITY_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-    try {
-      send.mockImplementation(async (command: unknown) => {
-        if (command instanceof GetCommand) {
+    send.mockImplementation(async (command: unknown) => {
+      if (command instanceof GetCommand) {
+        return {
+          Item: { sk: LADDER_ID, metaGame: META, id: LADDER_ID },
+        };
+      }
+      if (command instanceof QueryCommand) {
+        const pk = command.input.ExpressionAttributeValues?.[':pk'];
+        if (pk === 'LADDERGAME') {
+          return { Items: [] };
+        }
+        if (pk === 'LADDEREVENT') {
           return {
-            Item: { sk: LADDER_ID, metaGame: META, id: LADDER_ID },
+            Items: [
+              {
+                ladderId: LADDER_ID,
+                at: cutoff + 500,
+                kind: 'join',
+                subjectUserid: 'u-new',
+                activeMemberCountAtEvent: 4,
+              },
+            ],
           };
         }
-        if (command instanceof QueryCommand) {
-          const pk = command.input.ExpressionAttributeValues?.[':pk'];
-          if (pk === 'LADDERGAME') {
-            return { Items: [] };
-          }
-          if (pk === 'LADDEREVENT') {
-            return {
-              Items: [
-                {
-                  ladderId: LADDER_ID,
-                  at: cutoff + 500,
-                  kind: 'join',
-                  subjectUserid: 'u-new',
-                  activeMemberCountAtEvent: 4,
-                },
-              ],
-            };
-          }
-        }
-        return {};
-      });
-      const result = await getLadderActivityData(LADDER_ID, NOW);
-      expect(result?.membershipEvents).toHaveLength(1);
-      expect(result?.membershipEvents[0]?.kind).toBe('join');
-    } finally {
-      delete process.env.LADDER_RANK_MODE;
-    }
+      }
+      return {};
+    });
+    const result = await getLadderActivityData(LADDER_ID, NOW);
+    expect(result?.membershipEvents).toHaveLength(1);
+    expect(result?.membershipEvents[0]?.kind).toBe('join');
   });
 
   it('caps outcomes at configured max', () => {
