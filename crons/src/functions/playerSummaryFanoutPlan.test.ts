@@ -11,6 +11,7 @@ import {
     buildPlayerSummaryIndexesFromTiers,
 } from "./summarizeHelpers.js";
 import { playerSummarySliceContentHash } from "../utils/playerSummaryHash.js";
+import { emptyLadderStatsSummary } from "./summarizeLadder.js";
 
 const minimalSummary = (): StatSummary => ({
     numGames: 10,
@@ -75,6 +76,7 @@ const minimalSummary = (): StatSummary => ({
     activeGeoStats: [],
     rivalries: [],
     pastDisplayNames: [],
+    ladderStats: emptyLadderStatsSummary(),
     seasonality: {
         movesByDow: Array.from({ length: 7 }, () => 0),
         playersByDow: Array.from({ length: 7 }, () => 0),

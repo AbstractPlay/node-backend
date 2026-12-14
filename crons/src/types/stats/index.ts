@@ -9,6 +9,7 @@ export type {
     GlickoMeta,
 } from "./GlickoStats.js";
 export type { StatSummary } from "./StatSummary.js";
+export type { LadderStatsSummary } from "./LadderStats.js";
 export type {
     StatSummarySite,
     StatSummaryPlayers,

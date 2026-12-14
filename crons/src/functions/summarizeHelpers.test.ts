@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { APGameRecord } from "@abstractplay/recranks";
+import { emptyLadderStatsSummary } from "./summarizeLadder.js";
 import {
     GLICKO_PERIOD_MS,
     GLICKO_ESTABLISHED_RD,
@@ -123,6 +124,7 @@ const minimalStatSummary = (overrides: Partial<StatSummary> = {}): StatSummary =
     activeGeoStats: [],
     rivalries: [],
     pastDisplayNames: [],
+    ladderStats: emptyLadderStatsSummary(),
     seasonality: {
         movesByDow: Array.from({ length: 7 }, () => 0),
         playersByDow: Array.from({ length: 7 }, () => 0),

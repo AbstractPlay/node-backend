@@ -29,6 +29,13 @@ import {
     LEGACY_AIAI_BOT_PLAYER_ID,
     seedRegisteredBotIdsForRecords,
 } from "../utils/recordsPlayerAlias.js";
+import type {
+    LadderEventRecord,
+    LadderGameRecord,
+    LadderPlayerRecord,
+    LadderRecord,
+} from "@backend/lib/ladders/types.js";
+import { buildLadderStats } from "./summarizeLadder.js";
 
 const REGION = "us-east-1";
 const s3 = new S3Client({region: REGION});
@@ -90,6 +97,9 @@ export const handler: Handler = async (event: any, context?: any) => {
     const justGames: GameRec[] = [];
     const tournaments: Tournament[] = [];
     const ladders: LadderDumpRow[] = [];
+    const ladderPlayers: LadderPlayerRecord[] = [];
+    const ladderGames: LadderGameRecord[] = [];
+    const ladderEvents: LadderEventRecord[] = [];
     const events: OrgEvent[] = [];
     const eventGames: OrgEventGame[] = [];
     const registeredBots = seedRegisteredBotIdsForRecords();
@@ -132,6 +142,12 @@ export const handler: Handler = async (event: any, context?: any) => {
                                     tournaments.push(rec as Tournament);
                                 } else if (rec.pk === "LADDER") {
                                     ladders.push(rec as LadderDumpRow);
+                                } else if (rec.pk === "LADDERPLAYER") {
+                                    ladderPlayers.push(rec as LadderPlayerRecord);
+                                } else if (rec.pk === "LADDERGAME") {
+                                    ladderGames.push(rec as LadderGameRecord);
+                                } else if (rec.pk === "LADDEREVENT") {
+                                    ladderEvents.push(rec as LadderEventRecord);
                                 } else if (rec.pk === "ORGEVENT") {
                                     events.push(rec as OrgEvent);
                                 } else if (rec.pk === "ORGEVENTGAME") {
@@ -268,6 +284,24 @@ export const handler: Handler = async (event: any, context?: any) => {
 
     const pruned = await pruneOrphanMetaShards(s3, REC_BUCKET, new Set(metaRecs.keys()));
     console.log(`Pruned ${pruned.length} orphan meta shard(s)`);
+
+    console.log("Building ladder stats");
+    const dumpExportAsOf = latest.LastModified?.toISOString();
+    const asOfMs = latest.LastModified?.getTime() ?? Date.now();
+    const ladderStats = buildLadderStats({
+        ladders: ladders as LadderRecord[],
+        players: ladderPlayers,
+        games: ladderGames,
+        events: ladderEvents,
+        dumpExportAsOf,
+        dumpExportUid: uid,
+    }, asOfMs);
+    const ladderStatsBytes = await putRecordsJson(s3, "ladder-stats.json", ladderStats);
+    console.log(
+        `Wrote ladder-stats.json (${ladderStatsBytes} bytes); `
+            + `${ladderStats.activeLadderCount} active ladders, `
+            + `${ladderStats.uniqueActiveParticipantCount} participants`,
+    );
 
     console.log("ALL DONE");
   })
