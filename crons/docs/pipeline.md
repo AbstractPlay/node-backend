@@ -55,7 +55,7 @@ Five Lambdas run in parallel at 03:00 UTC. Each reads the latest completed dump 
 
 ### `records`
 
-Reads GAME, TOURNAMENT, ORGEVENT, ORGEVENTGAME, and BOT records from the ION dump. For each completed game (`pk=GAME`, `sk` contains `#1#`), instantiates the rules engine via `GameFactory` and calls `genRecord()` to produce an [`APGameRecord`](/recranks/).
+Reads GAME, TOURNAMENT, ORGEVENT, ORGEVENTGAME, BOT, and ladder rows (`LADDER`, `LADDERPLAYER`, `LADDERGAME`, `LADDEREVENT`) from the ION dump. For each completed game (`pk=GAME`, `sk` contains `#1#`), instantiates the rules engine via `GameFactory` and calls `genRecord()` to produce an [`APGameRecord`](/recranks/).
 
 Writes to `records.abstractplay.com`:
 
@@ -63,6 +63,7 @@ Writes to `records.abstractplay.com`:
 - `meta/{metaGame}.json` — per-game-type lists
 - `player/{playerId}.json` — per-player lists
 - `event/{eventId}.json` — tournament/event groupings
+- `ladder-stats.json` — ladder analytics (see [`summarizeLadder.ts`](../src/functions/summarizeLadder.ts)); consumed by `summarize` at 06:00
 
 ### `records-ttm`
 
