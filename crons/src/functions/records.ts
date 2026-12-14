@@ -55,6 +55,12 @@ import {
     ingestRecEventsDumpItem,
     writeRecEventsIngestArtifact,
 } from "../ingest/recEventsIngest.js";
+import {
+    buildLayoutEventsIngestArtifact,
+    createLayoutEventsIngestState,
+    ingestLayoutEventsDumpItem,
+    writeLayoutEventsIngestArtifact,
+} from "../ingest/layoutEventsIngest.js";
 
 const REGION = "us-east-1";
 const s3 = new S3Client({region: REGION});
@@ -76,11 +82,13 @@ function ingestRecordsDumpItem(
         cooccur: ReturnType<typeof createCooccurIngestState>;
         tournament: ReturnType<typeof createTournamentIngestState>;
         recEvents: ReturnType<typeof createRecEventsIngestState>;
+        layoutEvents: ReturnType<typeof createLayoutEventsIngestState>;
     },
 ): void {
     ingestCooccurDumpItem(ctx.cooccur, rec);
     ingestTournamentDumpItem(ctx.tournament, rec);
     ingestRecEventsDumpItem(ctx.recEvents, rec);
+    ingestLayoutEventsDumpItem(ctx.layoutEvents, rec);
 
     const pk = rec.pk;
     if (pk === "GAME" && typeof rec.sk === "string" && rec.sk.includes("#1#")) {
@@ -141,6 +149,7 @@ export const handler: Handler = async (event: any, context?: any) => {
     const cooccur = createCooccurIngestState();
     const tournament = createTournamentIngestState();
     const recEvents = createRecEventsIngestState();
+    const layoutEvents = createLayoutEventsIngestState();
 
     await streamDumpExportItems(s3, exportRef.dataFiles, item => {
         ingestRecordsDumpItem(item, {
@@ -156,6 +165,7 @@ export const handler: Handler = async (event: any, context?: any) => {
             cooccur,
             tournament,
             recEvents,
+            layoutEvents,
         });
     });
 
@@ -167,6 +177,16 @@ export const handler: Handler = async (event: any, context?: any) => {
     console.log(
         `Wrote recommendation ingest artifact (${recEventsBytes} bytes, `
             + `${recEventsArtifact.eventCount} RECOMMENDS# rows from export ${exportRef.uid})`,
+    );
+
+    const layoutEventsArtifact = buildLayoutEventsIngestArtifact(layoutEvents, {
+        exportUid: exportRef.uid,
+        exportAsOf: exportRef.asOfIso,
+    });
+    const layoutEventsBytes = await writeLayoutEventsIngestArtifact(s3, OPS_BUCKET, layoutEventsArtifact);
+    console.log(
+        `Wrote layout events ingest artifact (${layoutEventsBytes} bytes, `
+            + `${layoutEventsArtifact.eventCount} LAYOUTEVT# rows from export ${exportRef.uid})`,
     );
 
     await writeLatestDumpExportPointer(s3, exportRef);
