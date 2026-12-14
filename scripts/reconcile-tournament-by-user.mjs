@@ -2,15 +2,20 @@
 /**
  * Reconcile TOURNAMENTBYUSER# index rows — delete stale entries.
  *
- * Scans index partitions (pk begins_with TOURNAMENTBYUSER#). Deletes a row when:
+ * Loads index rows by querying each user's TOURNAMENTBYUSER#<userId> partition
+ * (USER directory Query — no full-table Scan). Deletes a row when:
  * - TOURNAMENT record is missing
  * - tournament has dateEnded
  * - tournament is not started
  * - TOURNAMENTPLAYER row for user+division is missing (when index has division)
  *
+ * Partitions for deleted USER profiles are not visited; run per-user cleanup via
+ * abandoned-account deletion or pass --user-id when known.
+ *
  * Usage:
  *   npm run reconcile-tournament-by-user -- --stage dev
  *   npm run reconcile-tournament-by-user -- --stage dev --live
+ *   npm run reconcile-tournament-by-user -- --stage dev --user-id <cognitoSub>
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
@@ -18,8 +23,8 @@ import {
   DeleteCommand,
   GetCommand,
   QueryCommand,
-  ScanCommand,
 } from '@aws-sdk/lib-dynamodb';
+import { queryPartitionItems } from './lib/ddb-query-partition.mjs';
 
 const INDEX_PREFIX = 'TOURNAMENTBYUSER#';
 
@@ -31,7 +36,7 @@ function tableNameForStage(stage) {
 }
 
 function parseArgs(argv) {
-  const args = { stage: 'dev', live: false };
+  const args = { stage: 'dev', live: false, userId: undefined };
   for (let i = 2; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--stage' && argv[i + 1]) {
@@ -40,8 +45,10 @@ function parseArgs(argv) {
       args.live = true;
     } else if (arg === '--dry-run') {
       args.live = false;
+    } else if (arg === '--user-id' && argv[i + 1]) {
+      args.userId = argv[++i];
     } else if (arg === '--help' || arg === '-h') {
-      console.error(`Usage: npm run reconcile-tournament-by-user -- --stage dev|prod [--live]
+      console.error(`Usage: npm run reconcile-tournament-by-user -- --stage dev|prod [--live] [--user-id <cognitoSub>]
 
 Default is dry-run. Pass --live to delete stale index rows.
 `);
@@ -58,22 +65,59 @@ function userIdFromIndexPk(pk) {
   return String(pk).slice(INDEX_PREFIX.length);
 }
 
-async function scanIndexRows(client, tableName) {
+function tournamentByUserPk(userId) {
+  return `${INDEX_PREFIX}${userId}`;
+}
+
+async function queryAllUserIds(docClient, tableName) {
+  const userIds = [];
+  await queryPartitionItems(docClient, tableName, 'USER', {
+    expressionAttributeNames: { '#sk': 'sk' },
+    projectionExpression: '#pk, #sk',
+    onPage: (page) => {
+      for (const item of page) {
+        if (item.sk) {
+          userIds.push(String(item.sk));
+        }
+      }
+      if (userIds.length > 0 && userIds.length % 500 === 0) {
+        process.stdout.write(`\r  queried USER rows: ${userIds.length}`);
+      }
+    },
+  });
+  if (userIds.length >= 500) {
+    process.stdout.write('\n');
+  }
+  return userIds;
+}
+
+async function loadIndexRowsForUser(docClient, tableName, userId) {
+  return queryPartitionItems(docClient, tableName, tournamentByUserPk(userId), {
+    expressionAttributeNames: { '#pk': 'pk', '#sk': 'sk', '#division': 'division' },
+    projectionExpression: '#pk, #sk, #division',
+  });
+}
+
+/**
+ * @param {import('@aws-sdk/lib-dynamodb').DynamoDBDocumentClient} docClient
+ * @param {string} tableName
+ * @param {string | undefined} singleUserId
+ */
+async function loadAllIndexRows(docClient, tableName, singleUserId) {
+  const userIds = singleUserId !== undefined
+    ? [singleUserId]
+    : await queryAllUserIds(docClient, tableName);
+
   const items = [];
-  let lastKey;
-  do {
-    const page = await client.send(new ScanCommand({
-      TableName: tableName,
-      FilterExpression: 'begins_with(#pk, :prefix)',
-      ExpressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
-      ExpressionAttributeValues: { ':prefix': INDEX_PREFIX },
-      ProjectionExpression: '#pk, #sk, division',
-      ExclusiveStartKey: lastKey,
-    }));
-    items.push(...(page.Items ?? []));
-    lastKey = page.LastEvaluatedKey;
-  } while (lastKey);
-  return items;
+  let usersWithIndex = 0;
+  for (const userId of userIds) {
+    const rows = await loadIndexRowsForUser(docClient, tableName, userId);
+    if (rows.length > 0) {
+      usersWithIndex += 1;
+      items.push(...rows);
+    }
+  }
+  return { items, usersQueried: userIds.length, usersWithIndex };
 }
 
 async function getTournament(client, tableName, tournamentId) {
@@ -128,8 +172,20 @@ async function main() {
 
   console.log(`Table: ${tableName}`);
   console.log(`Mode: ${dryRun ? 'dry-run' : 'live'}`);
+  if (args.userId) {
+    console.log(`User: ${args.userId}`);
+  }
 
-  const indexRows = await scanIndexRows(client, tableName);
+  const { items: indexRows, usersQueried, usersWithIndex } = await loadAllIndexRows(
+    client,
+    tableName,
+    args.userId,
+  );
+  console.log(
+    `Loaded ${indexRows.length} index row(s) from ${usersWithIndex} user partition(s) `
+      + `(${usersQueried} USER id(s) checked)`,
+  );
+
   const stats = {
     kept: 0,
     deleted: 0,
@@ -186,7 +242,7 @@ async function main() {
   }
 
   console.log('Summary:');
-  console.log(`  index rows scanned: ${indexRows.length}`);
+  console.log(`  index rows checked: ${indexRows.length}`);
   console.log(`  kept: ${stats.kept}`);
   console.log(`  ${dryRun ? 'would delete' : 'deleted'}: ${stats.deleted}`);
   if (stats.deleted > 0) {

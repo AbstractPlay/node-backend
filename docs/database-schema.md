@@ -113,7 +113,7 @@ Most access patterns use `Query` on `pk` with optional `begins_with` on `sk`. Se
   - sk: `<serverTsMs>#<random>`
   - fields: `event`, `sessionId`, `layout`, `resolvedFrom`, `metaGame`, `ts`, `isLoggedIn`, optional `storedLayout`, `viewportWidth`, `userHash` (authed), `from` / `to` on `layout_switch`
   - no GSI; rate limit 100 events/user/UTC day (authed), 25/session/UTC day (anonymous)
-  - dump: `scripts/dump-gamemove-layout-events.mjs`; purge preview rows: `scripts/purge-layout-feedback-events.mjs` (`LAYOUTFB#*` � retired)
+  - ops ingest: `gamemove-layout/ingest/latest.json` (private ops S3, nightly `records` dump stream); CLI: `scripts/dump-gamemove-layout-events.mjs`; purge preview rows: `scripts/purge-layout-feedback-events.mjs` (`LAYOUTFB#*` retired)
 
 - **In-app dashboard notifications** � per-user feed shown on `me_dashboard` (distinct from email/push)
   - pk: `NOTIFICATION#<userid>`
@@ -187,9 +187,7 @@ Most access patterns use `Query` on `pk` with optional `begins_with` on `sk`. Se
 
 ## Ratings and meta games
 
-- **Ratings (deprecated)** � legacy realtime Elo leaderboard rows; no longer written after batch Glicko migration. Existing `RATINGS#<metaGame>` items may remain in DynamoDB.
-  - pk: `RATINGS#<metaGame>`
-  - sk: `<userid>`
+- **Ratings (deprecated, purged)** � legacy realtime Elo leaderboard rows and `USER.ratings` maps; excised after batch Glicko migration. Prod verified clean 2026-12-14 (no `RATINGS#*` rows, no `USER.ratings`). Key shape if encountered on a restore: pk `RATINGS#<metaGame>`, sk `<userid>`.
 
 - **Meta game counts** � aggregate stats (retired monolith; admin recount writes sharded items)
   - pk: `METAGAMES` / sk: `COUNTS` � **retired** (Phase 5); delete after verification

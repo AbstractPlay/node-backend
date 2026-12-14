@@ -3,29 +3,23 @@
 /**
  * Purge preview-era Game Move layout feedback events from DynamoDB.
  *
- * Deletes all items whose pk begins with LAYOUTFB# (one partition per user).
+ * Deletes items under pk LAYOUTFB#<userId> (one partition per user).
  * Preview analytics (`log_layout_feedback_event`, layout-feedback-analytics cron)
  * were removed in permanent-layouts Phase 3; S3 rollups under
  * gamemove-layout/analytics/ are kept as an archive.
  *
+ * Discovers rows via USER directory Query and per-user partition Query — no Scan.
+ *
  * Usage:
  *   node scripts/purge-layout-feedback-events.mjs [--stage dev|prod] [--dry-run]
  *     [--user-id <cognitoSub>]
- *
- * Examples:
- *   node scripts/purge-layout-feedback-events.mjs --stage dev --dry-run
- *   node scripts/purge-layout-feedback-events.mjs --stage prod
- *   node scripts/purge-layout-feedback-events.mjs --stage dev --user-id <cognitoSub>
- *
- * Requires AWS profile AbstractPlayDev or AbstractPlayProd (see serverless.yml).
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   BatchWriteCommand,
   DynamoDBDocumentClient,
-  QueryCommand,
-  ScanCommand,
 } from '@aws-sdk/lib-dynamodb';
+import { queryPartitionItems } from './lib/ddb-query-partition.mjs';
 
 const LAYOUT_FB_PK_PREFIX = 'LAYOUTFB#';
 
@@ -88,60 +82,44 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function queryPartition(docClient, tableName, pk) {
-  const items = [];
-  let lastEvaluatedKey;
-
-  do {
-    const page = await docClient.send(new QueryCommand({
-      TableName: tableName,
-      KeyConditionExpression: '#pk = :pk',
-      ExpressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
-      ExpressionAttributeValues: { ':pk': pk },
-      ProjectionExpression: '#pk, #sk',
-      ExclusiveStartKey: lastEvaluatedKey,
-    }));
-
-    for (const item of page.Items ?? []) {
-      items.push(item);
-    }
-    lastEvaluatedKey = page.LastEvaluatedKey;
-  } while (lastEvaluatedKey);
-
-  return items;
-}
-
-async function scanLayoutFeedbackPartitions(docClient, tableName) {
-  const partitionKeys = new Set();
-  let lastEvaluatedKey;
-
-  do {
-    const page = await docClient.send(new ScanCommand({
-      TableName: tableName,
-      FilterExpression: 'begins_with(#pk, :prefix)',
-      ExpressionAttributeNames: { '#pk': 'pk' },
-      ExpressionAttributeValues: { ':prefix': LAYOUT_FB_PK_PREFIX },
-      ProjectionExpression: '#pk',
-      ExclusiveStartKey: lastEvaluatedKey,
-    }));
-
-    for (const item of page.Items ?? []) {
-      if (item.pk) {
-        partitionKeys.add(item.pk);
+async function queryAllUserIds(docClient, tableName) {
+  const userIds = [];
+  await queryPartitionItems(docClient, tableName, 'USER', {
+    expressionAttributeNames: { '#sk': 'sk' },
+    projectionExpression: '#pk, #sk',
+    onPage: (page) => {
+      for (const item of page) {
+        if (item.sk) {
+          userIds.push(String(item.sk));
+        }
       }
-    }
-    lastEvaluatedKey = page.LastEvaluatedKey;
-
-    if (partitionKeys.size > 0 && partitionKeys.size % 500 === 0) {
-      process.stdout.write(`\r  scanned LAYOUTFB# partitions: ${partitionKeys.size}`);
-    }
-  } while (lastEvaluatedKey);
-
-  if (partitionKeys.size >= 500) {
+      if (userIds.length > 0 && userIds.length % 500 === 0) {
+        process.stdout.write(`\r  queried USER rows: ${userIds.length}`);
+      }
+    },
+  });
+  if (userIds.length >= 500) {
     process.stdout.write('\n');
   }
+  return userIds;
+}
 
-  return [...partitionKeys];
+async function collectLayoutFeedbackKeys(docClient, tableName, userIds) {
+  const keys = [];
+  let partitionsWithRows = 0;
+  for (const id of userIds) {
+    const rows = await queryPartitionItems(docClient, tableName, `${LAYOUT_FB_PK_PREFIX}${id}`, {
+      expressionAttributeNames: { '#pk': 'pk', '#sk': 'sk' },
+      projectionExpression: '#pk, #sk',
+    });
+    if (rows.length > 0) {
+      partitionsWithRows += 1;
+      for (const row of rows) {
+        keys.push({ pk: row.pk, sk: row.sk });
+      }
+    }
+  }
+  return { keys, partitionsWithRows };
 }
 
 async function batchDeleteKeys(docClient, tableName, keys, dryRun) {
@@ -175,53 +153,14 @@ async function batchDeleteKeys(docClient, tableName, keys, dryRun) {
   return deleted;
 }
 
-async function purgeLayoutFeedbackEvents(docClient, tableName, { dryRun, userId }) {
-  const stats = {
-    partitions: 0,
-    items: 0,
-    deleted: 0,
-  };
-
-  console.log('\nPurging LAYOUTFB# layout feedback events…');
-
-  const partitionKeys = userId
-    ? [`${LAYOUT_FB_PK_PREFIX}${userId}`]
-    : await scanLayoutFeedbackPartitions(docClient, tableName);
-
-  stats.partitions = partitionKeys.length;
-  console.log(`  found ${partitionKeys.length} partition(s)`);
-
-  const keys = [];
-  for (const pk of partitionKeys) {
-    const rows = await queryPartition(docClient, tableName, pk);
-    for (const row of rows) {
-      keys.push({ pk: row.pk, sk: row.sk });
-    }
-  }
-
-  stats.items = keys.length;
-  console.log(`  found ${keys.length} item(s)`);
-
-  stats.deleted = await batchDeleteKeys(docClient, tableName, keys, dryRun);
-  return stats;
-}
-
-function printStats(stats) {
-  console.log('\nLAYOUTFB# purge:');
-  for (const [key, value] of Object.entries(stats).sort()) {
-    console.log(`  ${key}: ${value}`);
-  }
-}
-
 async function main() {
   const { stage, dryRun, userId } = parseArgs(process.argv);
   const { profile, table } = STAGES[stage];
 
-  const client = new DynamoDBClient({
+  const docClient = DynamoDBDocumentClient.from(new DynamoDBClient({
     region: 'us-east-1',
     profile,
-  });
-  const docClient = DynamoDBDocumentClient.from(client, {
+  }), {
     marshallOptions: {
       convertEmptyValues: false,
       removeUndefinedValues: true,
@@ -236,8 +175,23 @@ async function main() {
     console.log(`User id: ${userId}`);
   }
 
-  const stats = await purgeLayoutFeedbackEvents(docClient, table, { dryRun, userId });
-  printStats(stats);
+  console.log('\nPurging LAYOUTFB# layout feedback events…');
+
+  const userIds = userId !== undefined ? [userId] : await queryAllUserIds(docClient, table);
+  const { keys, partitionsWithRows } = await collectLayoutFeedbackKeys(docClient, table, userIds);
+
+  if (userId === undefined) {
+    console.log(
+      `  checked ${userIds.length} USER id(s); ${partitionsWithRows} had LAYOUTFB# row(s)`,
+    );
+  } else {
+    console.log(`  partitions with rows: ${partitionsWithRows}`);
+  }
+  console.log(`  found ${keys.length} item(s)`);
+
+  const deleted = await batchDeleteKeys(docClient, table, keys, dryRun);
+  console.log('\nLAYOUTFB# purge:');
+  console.log(`  deleted: ${deleted}${dryRun ? ' (dry run)' : ''}`);
   console.log('\nDone.');
 }
 

@@ -161,6 +161,7 @@ Not served via CloudFront. IAM-restricted.
 | `stats/rivalries.json` | `summarize` | All qualifying rivalry pairs with user IDs and display names (not anonymized; min 5 shared games) |
 | `ladders/reconcile/daily/YYYY-MM-DD.json` | `ladder-reconcile-counts` | Daily active-count reconcile report (JSON) |
 | `ladders/reconcile/latest.json` | `ladder-reconcile-counts` | Same report as most recent reconcile run |
+| `gamemove-layout/ingest/latest.json` | `records` | `LAYOUTEVT#` layout telemetry rows from latest ION export |
 
 **Retired (preview-era layout feedback):** `gamemove-layout/analytics/*` on private ops S3 is an archived snapshot from the removed `layout-feedback-analytics` cron. No new writes after teardown; DynamoDB `LAYOUTFB#*` rows are purged via `node-backend` `scripts/purge-layout-feedback-events.mjs`.
 
