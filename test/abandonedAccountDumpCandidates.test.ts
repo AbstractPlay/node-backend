@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createAbandonedAccountDumpCollector,
   finalizeAbandonedAccountDumpCandidates,
+  finalizeDashboardCruftUserIds,
   processAbandonedAccountDumpItem,
 } from '../lib/abandonedAccountDumpCandidates.js';
 
@@ -81,5 +82,14 @@ describe('abandonedAccountDumpCandidates', () => {
     expect(result.summary.candidates).toBe(1);
     expect(result.summary.wouldDeferOpenChallenge).toBe(1);
     expect(result.candidates[0]?.wouldDeferOpenChallenge).toBe(true);
+  });
+
+  it('finalizeDashboardCruftUserIds skips cleaned users', () => {
+    const state = createAbandonedAccountDumpCollector();
+    processAbandonedAccountDumpItem(state, { pk: 'USER', sk: 'u1', lastSeen: OLD });
+    processAbandonedAccountDumpItem(state, { pk: 'USER', sk: 'u2', lastSeen: OLD, cleaned: true });
+    processAbandonedAccountDumpItem(state, { pk: 'USER', sk: 'u3', lastSeen: RECENT });
+
+    expect(finalizeDashboardCruftUserIds(state, INACTIVE_BEFORE)).toEqual(['u1']);
   });
 });

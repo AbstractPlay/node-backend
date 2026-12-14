@@ -15,8 +15,11 @@ import {
   listDumpBucketObjects,
 } from '../utils/dumpExport.js';
 import { isBotIdOnTable } from '@backend/lib/participants.js';
+import { tryGetOpsCandidatesIngestArtifact } from '../utils/opsCandidatesArtifact.js';
+import type { AbandonedAccountDumpCandidate } from '@backend/lib/abandonedAccountDumpCandidates.js';
 
 const REGION = 'us-east-1';
+const OPS_BUCKET = 'private-ops-153672715141-us-east-1-an';
 const DEFAULT_BATCH_SIZE = 25;
 
 type Summary = {
@@ -29,6 +32,7 @@ type Summary = {
   skipped: Record<string, number>;
   deletedUsers: string[];
   errors: { userId: string; message: string }[];
+  candidateSource: 'ops-artifact' | 'dump-scan-fallback';
 };
 
 export const handler: Handler = async () => {
@@ -48,6 +52,7 @@ export const handler: Handler = async () => {
     skipped: {},
     deletedUsers: [],
     errors: [],
+    candidateSource: 'ops-artifact',
   };
 
   if (!enabled) {
@@ -67,19 +72,37 @@ export const handler: Handler = async () => {
   const s3 = new S3Client({ region: REGION });
   const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({ region: REGION }));
 
-  const allContents = await listDumpBucketObjects(s3);
-  const uid = findLatestDumpUid(allContents);
-  summary.exportUid = uid;
+  let dumpCandidates: AbandonedAccountDumpCandidate[];
+  const artifact = await tryGetOpsCandidatesIngestArtifact(s3, OPS_BUCKET);
+  if (artifact !== undefined) {
+    dumpCandidates = artifact.abandonedAccountDeletion.candidates;
+    summary.exportUid = artifact.exportUid;
+    summary.candidateSource = 'ops-artifact';
+    console.log(
+      `abandoned-account-deletion: ${dumpCandidates.length} candidates from ops ingest artifact `
+          + `(export ${artifact.exportUid})`,
+    );
+  } else {
+    summary.candidateSource = 'dump-scan-fallback';
+    const allContents = await listDumpBucketObjects(s3);
+    const uid = findLatestDumpUid(allContents);
+    summary.exportUid = uid;
+    const dumpResult = await collectAbandonedAccountDeletionCandidatesFromDump(
+      s3,
+      allContents,
+      uid,
+      inactiveBeforeMs,
+    );
+    dumpCandidates = dumpResult.candidates;
+    console.log(
+      `abandoned-account-deletion: ops artifact missing; `
+          + `${dumpCandidates.length} dump candidates from export ${uid}`,
+    );
+  }
 
-  const dumpResult = await collectAbandonedAccountDeletionCandidatesFromDump(
-    s3,
-    allContents,
-    uid,
-    inactiveBeforeMs,
-  );
-  summary.candidates = dumpResult.candidates.length;
+  summary.candidates = dumpCandidates.length;
   console.log(
-    `abandoned-account-deletion: ${dumpResult.candidates.length} dump candidates from export ${uid}`,
+    `abandoned-account-deletion: ${dumpCandidates.length} candidates from export ${summary.exportUid}`,
   );
 
   console.log('abandoned-account-deletion: loading open-challenge involvement index (live DDB)');
@@ -92,7 +115,7 @@ export const handler: Handler = async () => {
     summary.skipped[reason] = (summary.skipped[reason] ?? 0) + 1;
   };
 
-  for (const candidate of dumpResult.candidates.slice(0, batchSize)) {
+  for (const candidate of dumpCandidates.slice(0, batchSize)) {
     summary.processed += 1;
     const { userId } = candidate;
     try {

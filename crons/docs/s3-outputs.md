@@ -23,6 +23,8 @@ Static artifacts are published to **`records.abstractplay.com`** (S3 + CloudFron
 | `tournament-summary.json` | `records` | Per-player tournament aggregate stats (`tournament-data` manual recovery only) |
 | `player/tournaments/{playerId}.json` | `records` | Individual tournament results for one player |
 | `ladder-stats.json` | `records` | Ladder leaderboards and board snapshots (active boards only); merged into `_summary-site.json` by `summarize` |
+| `internal/thumbnail-candidates/manifest.json` | `records` | Manifest of per-meta reservoir samples for `thumbnails` (export uid, meta list) |
+| `internal/thumbnail-candidates/{metaGame}.json` | `records` | Sampled active/completed `GAME` rows (with state) for one meta game |
 
 ## Game record format
 
@@ -142,7 +144,7 @@ Public CDN for meta-game board previews. Produced by the `thumbnails` cron (JSON
 
 | Key pattern | Producer | Description |
 |-------------|----------|-------------|
-| `{uid}.json` | `thumbnails` | v1 envelope: `source` (sampled game provenance) + `render` (gameslib `render()` rep for `@abstractplay/renderer`). Legacy objects may be a bare `render` rep until regenerated. |
+| `{uid}.json` | `thumbnails` | v1 envelope: `source` (sampled game provenance) + `render` (gameslib `render()` rep for `@abstractplay/renderer`). Inputs sampled from `records` → `internal/thumbnail-candidates/*` (dump fallback if missing). Legacy objects may be a bare `render` rep until regenerated. |
 | `{uid}-light.svg`, `{uid}-dark.svg` | `sqs-to-render` | Static SVG variants; may include `<metadata id="ap-thumbnail-source">` when `source` was present in the prerender JSON. |
 
 Parse helpers: [`thumbnailArtifact.ts`](../src/utils/thumbnailArtifact.ts) (`parseThumbnailJson`, `buildThumbnailArtifact`). Consumers must pass **`render`** to the renderer, not the outer envelope. When `render.kind === "composite"`, `sqs-to-render` calls `renderComposite`; single-frame and multiframe reps still use `render()` (last frame for arrays).
@@ -153,6 +155,7 @@ Not served via CloudFront. IAM-restricted.
 
 | Key pattern | Producer | Description |
 |-------------|----------|-------------|
+| `internal/ops-candidates/latest.json` | `records` | `dashboardCruftUserIds` + `abandonedAccountDeletion` candidates from latest ION export |
 | `recommendations/analytics/ingest/latest.json` | `records` | `RECOMMENDS#` rows from latest ION export (input to analytics) |
 | `recommendations/analytics/_state.json` | `records-rec-analytics` | Watermark and dedupe state |
 | `recommendations/analytics/daily/YYYY-MM-DD.json` | `records-rec-analytics` | UTC daily impression rollups |

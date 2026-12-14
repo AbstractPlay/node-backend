@@ -27,7 +27,7 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | **Timeout / memory** | 900 s / 10240 MB |
 | **Layer** | gameslib |
 | **Input** | Latest ION dump |
-| **Output** | `ALL.json`, `meta/*.json`, `player/*.json`, `event/*.json`, `recommendations/cooccur.json`, `ttm/*.json`, `mvtimes.json`, ops `recommendations/analytics/ingest/latest.json`, ops `gamemove-layout/ingest/latest.json`, tournament shards, `ladder-stats.json` |
+| **Output** | `ALL.json`, `meta/*.json`, `player/*.json`, `event/*.json`, `recommendations/cooccur.json`, `ttm/*.json`, `mvtimes.json`, `internal/thumbnail-candidates/*`, ops `internal/ops-candidates/latest.json`, ops `recommendations/analytics/ingest/latest.json`, ops `gamemove-layout/ingest/latest.json`, tournament shards, `ladder-stats.json` |
 | **Notes** | Uses `GameFactory`, `genRecord`, `addResource`; marks AI players via BOT records |
 
 ### `records-ttm`

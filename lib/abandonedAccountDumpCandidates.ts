@@ -26,7 +26,7 @@ export type AbandonedAccountDumpResult = {
 
 export type AbandonedAccountDumpCollectorState = {
   botIds: Set<string>;
-  userById: Map<string, { lastSeen?: number; admin?: boolean }>;
+  userById: Map<string, { lastSeen?: number; admin?: boolean; cleaned?: boolean }>;
   usersNameById: Map<string, string>;
   blockedCompleted: Set<string>;
   blockedCurrent: Set<string>;
@@ -97,6 +97,7 @@ export function processAbandonedAccountDumpItem(
     state.userById.set(sk, {
       lastSeen: typeof item.lastSeen === 'number' ? item.lastSeen : undefined,
       admin: item.admin === true,
+      cleaned: item.cleaned === true,
     });
     return;
   }
@@ -157,6 +158,25 @@ function registeredHumanIds(state: AbandonedAccountDumpCollectorState): string[]
     }
     ids.push(userId);
   }
+  return ids;
+}
+
+/** Inactive users not already marked cleaned (dashboard cruft index prune). */
+export function finalizeDashboardCruftUserIds(
+  state: AbandonedAccountDumpCollectorState,
+  inactiveBeforeMs: number,
+): string[] {
+  const ids: string[] = [];
+  for (const [userId, user] of state.userById) {
+    if (user.cleaned === true) {
+      continue;
+    }
+    if (typeof user.lastSeen !== 'number' || user.lastSeen >= inactiveBeforeMs) {
+      continue;
+    }
+    ids.push(userId);
+  }
+  ids.sort();
   return ids;
 }
 

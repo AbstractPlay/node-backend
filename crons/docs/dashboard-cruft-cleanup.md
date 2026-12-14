@@ -24,11 +24,11 @@ For each eligible user (live confirm after S3 dump candidate scan):
 
 ## Candidate discovery (no DynamoDB scan)
 
-1. List `abstractplay-db-dump` and pick the latest `manifest-summary.json` export uid (same pattern as [Records pipeline](/crons/pipeline/)).
-2. Stream ION `USER` items from that export.
-3. Collect `sk` (user id) when `lastSeen < now - 1y` and `cleaned != true`.
+**Primary:** read `dashboardCruftUserIds` from ops S3 **`internal/ops-candidates/latest.json`**, written by unified **`records`** @ 03:00 UTC during the same dump pass as game records.
 
-Dump may be up to ~24h stale; each candidate is re-validated with live `GetItem` before cleanup.
+**Fallback:** if the artifact is missing (recovery / first deploy), list `abstractplay-db-dump` and stream ION `USER` rows (`lastSeen` older than threshold, `cleaned != true`) via [`dumpExport.ts`](../src/utils/dumpExport.ts).
+
+Each candidate is re-validated with live `GetItem` before cleanup.
 
 ## Live processing
 

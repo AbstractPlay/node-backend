@@ -205,6 +205,8 @@ functions:
     reservedConcurrency: ${self:custom.batchJobReservedConcurrency}
     memorySize: 10240
     logRetentionInDays: 30
+    environment:
+      ABANDONED_ACCOUNT_INACTIVE_MS: 31536000000
     layers:
       - !Ref AbstractplayGameslibLambdaLayer
     events:
