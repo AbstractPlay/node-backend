@@ -1,13 +1,14 @@
-import type { LadderTuning } from './types.js';
+export type PaceMultiplierTuning = {
+  paceThresholdHours: number;
+  paceMultiplierMax: number;
+};
 
-/**
- * v1 pace bonus: game-level mean hours per move slot; both players must be under threshold.
- */
+/** Legacy point-ladder replay / backfill only. */
 export function computePaceMultiplier(
   gameStarted: number,
   gameEnded: number,
   numMoves: number,
-  tuning: Pick<LadderTuning, 'paceThresholdHours' | 'paceMultiplierMax'>,
+  tuning: PaceMultiplierTuning,
 ): number {
   if (numMoves <= 0 || gameEnded <= gameStarted) {
     return 1;

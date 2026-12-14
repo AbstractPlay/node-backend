@@ -1,4 +1,4 @@
-/** Code-only knobs for ordered-rank ladder (`LADDER_RANK_MODE=ogs`). */
+/** Code-only knobs for ordered-rank ladder matchmaking. */
 export type OgsLadderTuning = {
   challengeReachRungs: number;
   maxDefenseSlots: number;

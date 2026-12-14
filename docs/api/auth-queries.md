@@ -180,23 +180,20 @@ See [Player blocking](/backend/subsystems/player-blocking/).
 
 ## Ladders
 
-Player-created continuous delta ladders (one canonical ladder per meta + variants series). See [Continuous delta ladders](/backend/subsystems/ladders/) and [Database schema](/backend/database-schema/) (Ladders section).
+Player-created correspondence **rank** ladders (one canonical ladder per meta + variants series). See [Correspondence rank ladders](/backend/subsystems/ladders/) and [Database schema](/backend/database-schema/) (Ladders section).
 
 | Query | Purpose | Key `pars` |
 |-------|---------|------------|
 | `new_ladder` | Create ladder in `forming` and join as first member (2-player meta only; duplicate series ? **409** with `existingLadderId`, `seriesKey`) | `metaGame`, `variants` |
-| `join_ladder` | Join or rejoin (`left` keeps prior points) | `ladderId` |
+| `join_ladder` | Join or rejoin after `left` | `ladderId` |
 | `leave_ladder` | Soft leave (blocked while `activeLadderGameCount > 0`) | `ladderId` |
-| `get_ladder` | Leaderboard, **`comments`**, **`matchmaking`** (reach band, `inReachOpponentCount`, `nearestAnywayCandidate`, `poolWaiterCount`, `viewerInPool` when viewer is active), board rows include **`withinReach`** for viewer; plus auth **`viewer`** | `ladderId` |
-| `get_ladder_activity` | Active ladder games (`toCurrentSummary` rows) plus last 30d settled outcomes from `LADDERGAME` snapshots (`snapshotComplete: false` when pre-backfill); public `query` + auth | `ladderId` |
-| `join_ladder_pool` | Queue for in-reach pairing (tournament clocks; may start a game immediately) | `ladderId` |
-| `leave_ladder_pool` | Leave queue | `ladderId` |
-| `new_ladder_challenge` | Direct 2P rated challenge (`opponentId` or `nearestAnyway: true` when empty in-reach band) | `ladderId`, optional `opponentId`, `nearestAnyway`, `comment` |
-| `respond_ladder_challenge` | Accept/decline ladder challenge (accept uses `createLadderGame`; cap failure leaves challenge pending) | `id`, `metaGame`, `response`, optional `comment` |
+| `get_ladder` | Leaderboard, **`comments`**, **`matchmaking`** (`rankMode: ogs`, `rankReach` when viewer has rank), board rows include **`canChallenge`**; plus auth **`viewer`** (`rank`, defense counters) | `ladderId` |
+| `get_ladder_activity` | Active ladder games (`toCurrentSummary` rows) plus last 30d settled outcomes from `LADDERGAME` snapshots and **`membershipEvents`**; public `query` + auth | `ladderId` |
+| `new_ladder_challenge` | Challenge opponent; **auto-starts** rated game when eligible | `ladderId`, `opponentId`, optional `comment` |
 | `submit_ladder_comment` | Ladder hub chat (active members) | `ladderId`, `comment` |
 | `invite_to_ladder` | In-app invite to join ladder (active members) | `ladderId`, `inviteeId`; harassment **409** as `invite_to_tournament` |
 
-`me_dashboard` adds **`ladderMemberships`** (active only; each row includes `ladderStatus`, `viewerInPool`, `poolJoinEligible`), **`currentLadderGames`**, and **`ladderId`**, **`tournament`**, and **`event`** on each active game row when set on the game.
+`me_dashboard` adds **`ladderMemberships`** (active only; each row includes `ladderId`, `displayName`, `metaGame`, `variants`, **`rank`** (same source as `get_ladder.viewer.rank`), `activeLadderGameCount`, `ladderStatus`), **`currentLadderGames`**, and **`ladderId`**, **`tournament`**, and **`event`** on each active game row when set on the game.
 
 ## Realtime arena (tables)
 

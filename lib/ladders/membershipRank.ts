@@ -3,7 +3,6 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { ddbDocClient } from '../ddb.js';
-import { isOgsLadderRankMode } from './ladderRankMode.js';
 import { ladderPlayerSk } from './keys.js';
 import { appendLadderEvent } from './ladderEventLog.js';
 import { queryLadderPlayers } from './ladderStore.js';
@@ -23,7 +22,7 @@ export function ogsJoinRank(
   ladder: LadderRecord,
   activeCountAfterJoin: number,
 ): number | undefined {
-  if (!isOgsLadderRankMode() || !usesIntegerRankLadder(ladder)) {
+  if (!usesIntegerRankLadder(ladder)) {
     return undefined;
   }
   return activeCountAfterJoin;
@@ -34,7 +33,7 @@ export async function ogsSeedRanksOnActivation(
   previousEverActivated: boolean,
   everActivatedNow: boolean,
 ): Promise<void> {
-  if (!isOgsLadderRankMode() || previousEverActivated || !everActivatedNow) {
+  if (previousEverActivated || !everActivatedNow) {
     return;
   }
   const members = activeMembers(await queryLadderPlayers(ladderId));
@@ -67,9 +66,6 @@ export async function ogsApplyLeaveCompaction(
   membersBeforeLeave: LadderPlayerRecord[],
   activeMemberCountAfter: number,
 ): Promise<void> {
-  if (!isOgsLadderRankMode()) {
-    return;
-  }
   if (leaving.rank === undefined) {
     return;
   }
@@ -117,9 +113,6 @@ export async function ogsAppendJoinEvent(
   userid: string,
   activeMemberCount: number,
 ): Promise<void> {
-  if (!isOgsLadderRankMode()) {
-    return;
-  }
   await appendLadderEvent(ddbDocClient, TABLE(), {
     ladderId,
     at: Date.now(),

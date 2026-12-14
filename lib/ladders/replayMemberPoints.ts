@@ -1,6 +1,7 @@
-import { computeLadderPointDeltas } from './delta.js';
-import { computePaceMultiplier } from './paceMultiplier.js';
-import type { LadderTuning } from './types.js';
+import { computeLadderPointDeltas, type LadderDeltaTuning } from './delta.js';
+import { computePaceMultiplier, type PaceMultiplierTuning } from './paceMultiplier.js';
+
+export type LegacyPointReplayTuning = LadderDeltaTuning & PaceMultiplierTuning;
 
 export type LadderReplayGame = {
   gameId: string;
@@ -18,7 +19,7 @@ export type LadderReplayGame = {
  */
 export function replayLadderPointsFromGames(
   playerStartingPoints: Map<string, number>,
-  tuning: LadderTuning,
+  tuning: LegacyPointReplayTuning,
   games: LadderReplayGame[],
 ): Map<string, number> {
   const points = new Map(playerStartingPoints);
