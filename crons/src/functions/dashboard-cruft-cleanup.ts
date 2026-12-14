@@ -10,8 +10,10 @@ import {
   findLatestDumpUid,
   listDumpBucketObjects,
 } from '../utils/dumpExport.js';
+import { tryGetOpsCandidatesIngestArtifact } from '../utils/opsCandidatesArtifact.js';
 
 const REGION = 'us-east-1';
+const OPS_BUCKET = 'private-ops-153672715141-us-east-1-an';
 const DEFAULT_INACTIVE_MS = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_BATCH_SIZE = 75;
 
@@ -29,6 +31,8 @@ type Summary = {
   skipped: Record<SkipReason, number>;
   cleanedUsers: string[];
   errors: { userId: string; message: string }[];
+  candidateSource: 'ops-artifact' | 'dump-scan-fallback';
+  exportUid: string;
 };
 
 async function isBotId(
@@ -72,13 +76,38 @@ export const handler: Handler = async () => {
     },
     cleanedUsers: [],
     errors: [],
+    candidateSource: 'ops-artifact',
+    exportUid: '',
   };
 
-  const allContents = await listDumpBucketObjects(s3);
-  const uid = findLatestDumpUid(allContents);
-  const candidates = await collectUserCandidatesFromDump(s3, allContents, uid, inactiveBeforeMs);
+  let candidates: string[];
+  const artifact = await tryGetOpsCandidatesIngestArtifact(s3, OPS_BUCKET);
+  if (artifact !== undefined) {
+    candidates = artifact.dashboardCruftUserIds;
+    summary.exportUid = artifact.exportUid;
+    summary.candidateSource = 'ops-artifact';
+    if (artifact.inactiveBeforeMs !== inactiveBeforeMs) {
+      console.log(
+        `dashboard-cruft-cleanup: ops artifact inactiveBeforeMs=${artifact.inactiveBeforeMs} `
+            + `differs from env ${inactiveBeforeMs}; using artifact user list`,
+      );
+    }
+    console.log(
+      `dashboard-cruft-cleanup: ${candidates.length} candidates from ops ingest artifact `
+          + `(export ${artifact.exportUid})`,
+    );
+  } else {
+    summary.candidateSource = 'dump-scan-fallback';
+    const allContents = await listDumpBucketObjects(s3);
+    const uid = findLatestDumpUid(allContents);
+    summary.exportUid = uid;
+    candidates = await collectUserCandidatesFromDump(s3, allContents, uid, inactiveBeforeMs);
+    console.log(
+      `dashboard-cruft-cleanup: ops artifact missing; ${candidates.length} dump candidates from export ${uid}`,
+    );
+  }
+
   summary.candidates = candidates.length;
-  console.log(`dashboard-cruft-cleanup: ${candidates.length} dump candidates from export ${uid}`);
 
   for (const userId of candidates.slice(0, batchSize)) {
     try {

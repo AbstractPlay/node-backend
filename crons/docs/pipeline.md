@@ -11,7 +11,7 @@ EventBridge cron expressions use `*` in the day-of-month field (daily). For exam
 | Time | Function(s) | Depends on |
 |------|-------------|------------|
 | Daily 00:00 | `dumpdb` | — |
-| Daily 03:00 / 03:45 | `records` @ 03:00; `records-rec-analytics` @ 03:45 | `records` reads the dump once (game records, `cooccur.json`, `ttm/*`, `mvtimes.json`, tournament summaries, `ladder-stats.json`, ops ingest artifacts). `records-rec-analytics` aggregates rec impressions from that ingest artifact (no DDB scan). |
+| Daily 03:00 / 03:00:30 / 03:45 | `records` @ 03:00; `dashboard-cruft-cleanup` @ 03:00; `abandoned-account-deletion` @ 03:30; `records-rec-analytics` @ 03:45 | `records` reads the dump once (game records, thumbnails candidates, ops cleanup candidates, `cooccur.json`, `ttm/*`, `mvtimes.json`, tournament summaries, `ladder-stats.json`, ops ingest artifacts). Cruft/delete crons confirm on live DDB from ops artifact (no dump rescan when artifact exists). `records-rec-analytics` aggregates rec impressions from ingest artifact (no DDB scan). |
 | Daily 04:00 | `records-manifest` | Records batch outputs |
 | Daily 06:00 | `summarize` | `ALL.json` in records bucket |
 | Daily 06:15 | `player-summary-fanout` | Enqueues `player/*-summary.json` writes via SQS |
@@ -69,6 +69,8 @@ Writes to `records.abstractplay.com`:
 - `ladder-stats.json` — ladder analytics (see [`summarizeLadder.ts`](../src/functions/summarizeLadder.ts)); consumed by `summarize` at 06:00
 - `ttm/{playerId}.json` — per-player inter-move durations (milliseconds)
 - `mvtimes.json` — move-activity windows, seasonality, `weeklyActiveMovers`
+- `internal/thumbnail-candidates/manifest.json` and per-meta shards — reservoir-sampled `GAME` rows for the 06:00 `thumbnails` cron
+- Ops bucket `internal/ops-candidates/latest.json` — `dashboardCruftUserIds` + abandoned-account deletion candidates for 03:00 / 03:30 jobs
 
 Optional invoke payload (partial recovery): `{ "builders": ["moveTimes"], "exportUid": "..." }` — see [`ingestPlan.ts`](../src/ingest/ingestPlan.ts). Daily cron uses `{}` (all builders).
 

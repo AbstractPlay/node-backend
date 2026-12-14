@@ -23,7 +23,9 @@ Daily cron (prod, batched) that **fully deletes** human accounts inactive ≥ 1 
 
 ## Candidate discovery
 
-Same S3 ION export as dashboard cruft (`abstractplay-db-dump`). Shared collector: [`lib/abandonedAccountDumpCandidates.ts`](../../lib/abandonedAccountDumpCandidates.ts) / [`dumpExport.ts`](../src/utils/dumpExport.ts).
+**Primary:** read `abandonedAccountDeletion.candidates` from ops S3 **`internal/ops-candidates/latest.json`** (unified **`records`** @ 03:00 UTC).
+
+**Fallback:** full ION export scan via [`lib/abandonedAccountDumpCandidates.ts`](../../lib/abandonedAccountDumpCandidates.ts) / [`dumpExport.ts`](../src/utils/dumpExport.ts) when the artifact is absent.
 
 ## Environment
 
