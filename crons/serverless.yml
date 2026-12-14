@@ -228,8 +228,8 @@ functions:
       - eventBridge:
           name: abstractplay-${self:provider.stage}-records-ttm
           description: Generates static time-to-move results of each game
-          enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
-          # 3am UTC daily (uses latest completed dump by LastModified)
+          enabled: false
+          # Merged into `records` @ 03:00 — invoke manually for recovery only
           schedule: cron(0 3 * * ? *)
 
   records-move-times:
@@ -245,8 +245,8 @@ functions:
       - eventBridge:
           name: abstractplay-${self:provider.stage}-records-move-times
           description: Generates list of moves made in past 180 days
-          enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
-          # 3am UTC daily (uses latest completed dump by LastModified)
+          enabled: false
+          # Merged into `records` @ 03:00 — invoke manually for recovery only
           schedule: cron(0 3 * * ? *)
 
   records-cooccur:
