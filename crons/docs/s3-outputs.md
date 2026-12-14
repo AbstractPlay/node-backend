@@ -19,9 +19,9 @@ Static artifacts are published to **`records.abstractplay.com`** (S3 + CloudFron
 | `event/{eventId}.json` | `records` | Game records for a tournament, org event, or ladder (`eventId` = `ladderId`) |
 | `ttm/{playerId}.json` | `records-ttm` | Array of inter-move durations (milliseconds) |
 | `mvtimes.json` | `records-move-times` | Move activity counts by meta game and time window |
-| `recommendations/cooccur.json` | `records-cooccur` | PMI co-occurrence matrix for game recommendations |
-| `tournament-summary.json` | `tournament-data` | Per-player tournament aggregate stats |
-| `player/tournaments/{playerId}.json` | `tournament-data` | Individual tournament results for one player |
+| `recommendations/cooccur.json` | `records` | PMI co-occurrence matrix for game recommendations (`records-cooccur` manual recovery only) |
+| `tournament-summary.json` | `records` | Per-player tournament aggregate stats (`tournament-data` manual recovery only) |
+| `player/tournaments/{playerId}.json` | `records` | Individual tournament results for one player |
 | `ladder-stats.json` | `records` | Ladder leaderboards and board snapshots (active boards only); merged into `_summary-site.json` by `summarize` |
 
 ## Game record format
