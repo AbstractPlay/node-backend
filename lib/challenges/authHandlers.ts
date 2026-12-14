@@ -66,16 +66,6 @@ import {
   type InAppNotificationUserSettings,
 } from '../notifications.js';
 import { isBlankDisplayName } from '../userDisplayName.js';
-import { createLadderGame, dequeueLadderPool } from '../ladders/createLadderGame.js';
-import {
-  assertActiveLadderMember,
-  assertLadderMatchmakingOpen,
-  assertNotOnVacation,
-  assertUnderLadderConcurrentCap,
-} from '../ladders/eligibility.js';
-import { getLadderPlayer, getLadderRecord } from '../ladders/ladderStore.js';
-import { effectiveLadderTuning } from '../ladders/tuning.js';
-
 type Challenge = {
   metaGame: string;
   standing?: boolean;
@@ -1194,72 +1184,7 @@ async function acceptChallenge(userid: string, metaGame: string, challengeId: st
     const playersFull = await getParticipants(playerIDs);
     const info = gameinfo.get(challenge.metaGame);
     if (challenge.ladderId && challenge.numPlayers === 2) {
-      const ladderId = challenge.ladderId;
-      const ladder = await getLadderRecord(ladderId);
-      if (ladder === undefined) {
-        throw new Error('Ladder not found');
-      }
-      const openErr = assertLadderMatchmakingOpen(ladder);
-      if (openErr !== null) {
-        throw new Error('This ladder is not accepting matchmaking right now');
-      }
-      const issuerId = challenge.challenger.id;
-      const accepterId = userid;
-      const nowLadder = Date.now();
-      const [issuerRow, accepterRow] = await Promise.all([
-        getLadderPlayer(ladderId, issuerId),
-        getLadderPlayer(ladderId, accepterId),
-      ]);
-      for (const spec of [
-        { row: issuerRow, which: 'caller' as const },
-        { row: accepterRow, which: 'opponent' as const },
-      ]) {
-        const memberErr = assertActiveLadderMember(spec.row);
-        if (memberErr !== null || spec.row === undefined) {
-          throw new Error('Ladder membership required to accept');
-        }
-        const capErr = assertUnderLadderConcurrentCap(spec.row, effectiveLadderTuning(), spec.which);
-        if (capErr !== null) {
-          throw new Error('A player has the maximum number of active ladder games');
-        }
-        const vacErr = await assertNotOnVacation(
-          ddbDocClient,
-          tableName,
-          spec.row.userid,
-          nowLadder,
-          spec.which,
-        );
-        if (vacErr !== null) {
-          throw new Error('Matchmaking is unavailable while a player is on vacation');
-        }
-      }
-      const pairing = playersFull.map(p => ({ id: p.id, name: p.name, time: 0 })) as [
-        { id: string; name: string; time: number },
-        { id: string; name: string; time: number },
-      ];
-      try {
-        const { gameId } = await createLadderGame({
-          client: ddbDocClient,
-          tableName,
-          ladderId,
-          players: pairing,
-          now: nowLadder,
-        });
-        await dequeueLadderPool(ddbDocClient, tableName, ladderId, [issuerId, accepterId]);
-        await removeAChallenge(challenge, storageStanding, false, true, '', loaded);
-        return {
-          metaGame: info!.name,
-          players: playersFull.filter(p => !p.isBot) as unknown as FullUser[],
-          simultaneous: sessionIsSimultaneous(undefined, challenge.metaGame, {
-            variants: challenge.variants,
-            numplayers: challenge.numPlayers,
-          }),
-          gameId,
-        };
-      } catch (error) {
-        logGetItemError(error);
-        throw new Error('Unable to start ladder game');
-      }
+      throw new Error('Ladder challenges start automatically; use the ladder hub to challenge opponents');
     }
     const variants = challenge.variants;
     console.log(`Variants in the challenge object: ${JSON.stringify(variants)}`);

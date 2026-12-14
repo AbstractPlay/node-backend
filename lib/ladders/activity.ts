@@ -14,7 +14,6 @@ import {
   type LadderGameSnapshotAttrs,
 } from './outcomeSnapshot.js';
 import { queryLadderEvents } from './ladderEventLog.js';
-import { isOgsLadderRankMode } from './ladderRankMode.js';
 import type { LadderEventKind, LadderGameRecord, LadderRankChangeRecord } from './types.js';
 
 export const LADDER_ACTIVITY_WINDOW_DAYS = 30;
@@ -126,21 +125,18 @@ export async function getLadderActivityData(
 
   activeGames.sort((a, b) => (b.lastMoveTime ?? 0) - (a.lastMoveTime ?? 0));
 
-  let membershipEvents: LadderActivityMembershipEvent[] = [];
-  if (isOgsLadderRankMode()) {
-    const events = await queryLadderEvents(ddbDocClient, tableName, ladderId, cutoff);
-    membershipEvents = events.map((e) => ({
-      at: e.at,
-      kind: e.kind,
-      subjectUserid: e.subjectUserid,
-      activeMemberCountAtEvent: e.activeMemberCountAtEvent,
-      ...(e.rankChanges !== undefined && e.rankChanges.length > 0
-        ? { rankChanges: e.rankChanges }
-        : {}),
-      ...(e.gameId !== undefined ? { gameId: e.gameId } : {}),
-      ...(e.reason !== undefined ? { reason: e.reason } : {}),
-    }));
-  }
+  const events = await queryLadderEvents(ddbDocClient, tableName, ladderId, cutoff);
+  const membershipEvents: LadderActivityMembershipEvent[] = events.map((e) => ({
+    at: e.at,
+    kind: e.kind,
+    subjectUserid: e.subjectUserid,
+    activeMemberCountAtEvent: e.activeMemberCountAtEvent,
+    ...(e.rankChanges !== undefined && e.rankChanges.length > 0
+      ? { rankChanges: e.rankChanges }
+      : {}),
+    ...(e.gameId !== undefined ? { gameId: e.gameId } : {}),
+    ...(e.reason !== undefined ? { reason: e.reason } : {}),
+  }));
 
   return {
     ladderId,

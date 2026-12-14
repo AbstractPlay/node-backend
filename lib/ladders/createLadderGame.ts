@@ -1,4 +1,4 @@
-import { DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { v4 as uuid } from 'uuid';
 import {
@@ -17,8 +17,6 @@ import { enqueueGameStartNotifications } from '../notifications.js';
 import { getLadderRecord } from './ladderStore.js';
 import { ladderGameSk, ladderPlayerSk, ladderSeriesSk } from './keys.js';
 import { ladderPairOpenGameIncrementTransactItem } from './pairHistory.js';
-import { effectiveLadderTuning } from './tuning.js';
-import { isOgsLadderRankMode } from './ladderRankMode.js';
 import {
   ogsGeneralBelowDefenderTransactCondition,
   ogsGeneralBelowDefenderTransactValues,
@@ -56,8 +54,10 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
   if (ladder === undefined) {
     throw new Error(`Unknown ladder ${ladderId}`);
   }
-  const ogsMode = isOgsLadderRankMode() || params.ogs !== undefined;
-  const maxGames = effectiveLadderTuning().maxConcurrentLadderGames;
+  const ogsMeta = params.ogs;
+  if (ogsMeta === undefined) {
+    throw new Error('Rank ladder games require OGS challenger/defender metadata');
+  }
   const ogsTuning = effectiveOgsLadderTuning();
   const metaGame = ladder.metaGame;
   const variants = ladder.variants;
@@ -108,50 +108,24 @@ export async function createLadderGame(params: CreateLadderGameParams): Promise<
     ladderSeries: seriesKey,
   };
 
-  const ogsMeta = params.ogs;
   const ladderGameItem: Record<string, unknown> = {
     pk: 'LADDERGAME',
     sk: ladderGameSk(ladderId, gameId),
     ladderId,
     gameId,
     settled: false,
-    ...(ogsMeta !== undefined
-      ? {
-        challengerId: ogsMeta.challengerId,
-        defenderId: ogsMeta.defenderId,
-        defenseSlotKind: ogsMeta.defenseSlotKind,
-      }
-      : {}),
+    challengerId: ogsMeta.challengerId,
+    defenderId: ogsMeta.defenderId,
+    defenseSlotKind: ogsMeta.defenseSlotKind,
   };
 
-  const playerUpdates = ogsMode && ogsMeta !== undefined
-    ? ogsPlayerTransactUpdates(
-      tableName,
-      ladderId,
-      players,
-      ogsMeta,
-      ogsTuning.generalDefenseSlots,
-    )
-    : [
-      {
-        Update: {
-          TableName: tableName,
-          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, players[0].id) },
-          ConditionExpression: 'membershipStatus = :active AND activeLadderGameCount < :max',
-          UpdateExpression: 'ADD activeLadderGameCount :one',
-          ExpressionAttributeValues: { ':active': 'active', ':max': maxGames, ':one': 1 },
-        },
-      },
-      {
-        Update: {
-          TableName: tableName,
-          Key: { pk: 'LADDERPLAYER', sk: ladderPlayerSk(ladderId, players[1].id) },
-          ConditionExpression: 'membershipStatus = :active AND activeLadderGameCount < :max',
-          UpdateExpression: 'ADD activeLadderGameCount :one',
-          ExpressionAttributeValues: { ':active': 'active', ':max': maxGames, ':one': 1 },
-        },
-      },
-    ];
+  const playerUpdates = ogsPlayerTransactUpdates(
+    tableName,
+    ladderId,
+    players,
+    ogsMeta,
+    ogsTuning.generalDefenseSlots,
+  );
 
   const transactItems = [
     ...playerUpdates,
@@ -239,21 +213,3 @@ function ogsPlayerTransactUpdates(
   return [challengerUpdate, defenderUpdate];
 }
 
-/** Dequeue both players from pool (Phase 2); safe no-op if missing. */
-export async function dequeueLadderPool(
-  client: DynamoDBDocumentClient,
-  tableName: string,
-  ladderId: string,
-  userIds: string[],
-): Promise<void> {
-  for (const userid of userIds) {
-    try {
-      await client.send(new DeleteCommand({
-        TableName: tableName,
-        Key: { pk: 'LADDERPOOL', sk: `${ladderId}#${userid}` },
-      }));
-    } catch {
-      // pool row may be absent
-    }
-  }
-}

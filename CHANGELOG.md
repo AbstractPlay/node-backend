@@ -12,22 +12,15 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 ### Added
 
 - **Crons / stats:** `records` builds **`ladder-stats.json`** from daily ION `LADDER*` rows (active ladders only): dominance (raw + normalized), defense streaks, membership and rank tenure, upset/leapfrog/volatility leaders, activity, multi-board participation. **`summarize`** merges into **`_summary-site.json`** as `ladderStats`.
-
-### Changed
-
-- **Crons / pipeline:** **`records`** streams the DynamoDB export once and also writes **`recommendations/cooccur.json`** and tournament summaries (outputs previously built by separate 03:00 Lambdas). Dump consumers prefer **`AWSDynamoDB/latest-export.json`** with manifest fallback. **`records-cooccur`** and **`tournament-data`** schedules disabled — manual invoke for recovery only.
-
-## [1.0.0-ci] - 2026-12-10
-
-### Added
-
 - **Ladders / tournaments:** Auth **`invite_to_ladder`** and **`invite_to_tournament`** — member/participant in-app invitations (`ladderInvitation` / `tournamentInvitation` notifications); tournament links resolve to open series signup; harassment caps return **409** with `inviteLimitCode` and `nextInviteAt`; blocked invitee gets silent success.
 - **Challenges:** Auth **`open_challenge_counts`** — joinable open-challenge counts for one metaGame (optional `numPlayers` + `variants`; excludes requester’s own listings; filters blocked issuers) for new-challenge matchmaking UI.
 - **Games:** Correspondence **`submit_move`** observability — structured **`submitMoveTiming`** logs, CloudWatch metric **`SubmitMoveProcessingMs`** (`AbstractPlay/Correspondence`), and prod ops dashboard via **`npm run apply-submit-move-dashboard`** (`abstractplay-submit-move-prod`).
 
 ### Changed
 
+- **Crons / pipeline:** **`records`** streams the DynamoDB export once and also writes **`recommendations/cooccur.json`** and tournament summaries (outputs previously built by separate 03:00 Lambdas). Dump consumers prefer **`AWSDynamoDB/latest-export.json`** with manifest fallback. **`records-cooccur`** and **`tournament-data`** schedules disabled — manual invoke for recovery only.
 - **Ladders:** Correspondence ladders use **OGS-style ordered ranks** instead of continuous points on dev and prod (`LADDER_RANK_MODE=ogs`): integer standings, leapfrog settlement, defense slots and streak, rank-based challenge reach, and ladder challenges that **auto-start** (no match pool or separate accept step); `get_ladder`, `get_ladder_activity`, and dashboard memberships expose `rankMode: ogs`; in-app `ladderRankChange` and `ladderBoot` notifications; **`ladder-decay`** removed from the crons stack; one-time **`migrate-ladder-ogs-reset`** re-seeded prod boards after rollover. Ops: [ladder rank rollover](/backend/ops/ladder-rank-rollover/).
+- **Ladders:** Post–OGS rollover cleanup — rank-only kernel (removed `LADDER_RANK_MODE`, pool/respond RPCs, point settlement); **`me_dashboard.ladderMemberships.rank`** matches **`get_ladder`** via `displayRankForActiveMember`; slimmed membership payload (no pool/points fields).
 - **Games:** `submit_move` flushes DynamoDB side effects (`Promise.all`) before **`realPingBot`** so bot turn enqueue does not block persistence.
 - **Ops:** Prod CloudWatch rate-limit alarm targets **`auth_query_rate_limited`** on `authQuery` (≥ **5** / 5 minutes → ops SNS) for authenticated gameplay throttles; removed **`public_query_rate_limited`** alarm (`user_names` scrapes stay rate-limited but no longer page ops).
 
@@ -35,6 +28,10 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 - **Ladders:** OGS **`general_below`** `createLadderGame` defender `ConditionExpression` — valid DynamoDB syntax (no `+`; OR groups not split by `.join(' AND ')`); `lintHandBuiltDynamoConditionExpression` guards assembly regressions; **`ladder-dev-smoke`** requires successful **`general_below`** and **`immediate_below`** challenges when the dev board allows.
 - **Challenges:** **`open_challenge_counts`** omits the requester’s own open listings (banner hidden when only self-issued challenges exist).
+
+### Removed
+
+- **Ladders:** Auth `join_ladder_pool`, `leave_ladder_pool`, `respond_ladder_challenge`; legacy point-ladder modules (`pool`, `decay`, `reach`, env `LADDER_RANK_MODE`).
 
 ## [1.0.0-ci] - 2026-11-30
 

@@ -1,9 +1,12 @@
 import { GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { ddbDocClient } from '../ddb.js';
 import { formatLadderDisplayName } from './displayName.js';
-import { rankLadderMembers } from './rank.js';
-import { isOgsLadderRankMode } from './ladderRankMode.js';
-import { sortByStoredRank, sortFormingPreview, usesIntegerRankLadder } from './rankBoard.js';
+import {
+  displayRankForActiveMember,
+  sortByStoredRank,
+  sortFormingPreview,
+  usesIntegerRankLadder,
+} from './rankBoard.js';
 import { canChallengeOpponentOgs } from './ogsEligibility.js';
 import type {
   LadderBoardEntry,
@@ -90,26 +93,13 @@ export function buildLadderBoard(
   maxRows = 500,
   opts?: { ladder?: LadderRecord; viewer?: LadderPlayerRecord },
 ): LadderBoardEntry[] {
-  if (isOgsLadderRankMode() && opts?.ladder !== undefined) {
-    return buildOgsLadderBoard(players, opts.ladder, opts.viewer, maxRows);
+  if (opts?.ladder === undefined) {
+    return [];
   }
-  const ranks = rankLadderMembers(players);
-  const active = players.filter((p) => p.membershipStatus === 'active');
-  const sorted = [...active].sort((a, b) => {
-    const ra = ranks.get(a.userid) ?? 9999;
-    const rb = ranks.get(b.userid) ?? 9999;
-    return ra - rb;
-  });
-  const slice = sorted.slice(0, maxRows);
-  return slice.map((p) => ({
-    userid: p.userid,
-    points: p.points,
-    rank: ranks.get(p.userid) ?? 0,
-    activeLadderGameCount: p.activeLadderGameCount ?? 0,
-  }));
+  return buildRankLadderBoard(players, opts.ladder, opts.viewer, maxRows);
 }
 
-export function buildOgsLadderBoard(
+function buildRankLadderBoard(
   players: LadderPlayerRecord[],
   ladder: LadderRecord,
   viewer: LadderPlayerRecord | undefined,
@@ -147,6 +137,7 @@ export function buildOgsLadderBoard(
 export function buildLadderViewer(
   players: LadderPlayerRecord[],
   viewerUserId: string | undefined,
+  ladder?: LadderRecord,
 ): LadderViewerInfo | undefined {
   if (viewerUserId === undefined) {
     return undefined;
@@ -155,23 +146,18 @@ export function buildLadderViewer(
   if (row === undefined) {
     return undefined;
   }
-  if (isOgsLadderRankMode()) {
-    const rank = row.membershipStatus === 'active' ? row.rank : undefined;
-    return {
-      membershipStatus: row.membershipStatus,
-      points: row.points,
-      rank,
-      defenseStreak: row.defenseStreak,
-      incomingImmediateGames: row.incomingImmediateGames,
-      incomingGeneralGames: row.incomingGeneralGames,
-    };
-  }
-  const ranks = rankLadderMembers(players);
-  const rank = row.membershipStatus === 'active' ? ranks.get(viewerUserId) : undefined;
+  const rank = ladder !== undefined && row.membershipStatus === 'active'
+    ? displayRankForActiveMember(ladder, players, viewerUserId)
+    : row.membershipStatus === 'active'
+      ? row.rank
+      : undefined;
   return {
     membershipStatus: row.membershipStatus,
     points: row.points,
     rank,
+    defenseStreak: row.defenseStreak,
+    incomingImmediateGames: row.incomingImmediateGames,
+    incomingGeneralGames: row.incomingGeneralGames,
   };
 }
 

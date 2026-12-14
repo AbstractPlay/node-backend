@@ -25,7 +25,6 @@ import {
   ogsSeedRanksOnActivation,
   ogsSetJoinRank,
 } from './membershipRank.js';
-import { isOgsLadderRankMode } from './ladderRankMode.js';
 import { queryLadderPlayers } from './ladderStore.js';
 
 const TABLE = () => process.env.ABSTRACT_PLAY_TABLE!;
@@ -136,9 +135,6 @@ async function ogsAfterJoin(
   userid: string,
   nextCount: number,
 ): Promise<void> {
-  if (!isOgsLadderRankMode()) {
-    return;
-  }
   if (ladderBeforeJoin.everActivated) {
     const joinRank = ogsJoinRank(ladderBeforeJoin, nextCount);
     if (joinRank !== undefined) {

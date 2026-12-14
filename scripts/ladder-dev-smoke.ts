@@ -150,6 +150,7 @@ async function main() {
   let challengeIssuerKey: LadderPlayerKey | undefined;
   let challengeOpponentId: string | undefined;
   let ogsMode = false;
+  let viewerRankFromGetLadder: number | undefined;
 
   results.push(await step('get_ladder (me) — active ladder + OGS board', async () => {
     const r = await authQueryAsPlayer(manifest, 'me', 'get_ladder', { ladderId });
@@ -173,6 +174,8 @@ async function main() {
     );
     metaGame = data.ladder?.metaGame ?? metaGame;
     boardUserIds = (data.board ?? []).map((row) => row.userid);
+    viewerRankFromGetLadder = data.viewer?.rank;
+    assert(viewerRankFromGetLadder !== undefined, 'viewer.rank required for dashboard parity');
   }));
 
   for (const key of ladderPlayerKeys) {
@@ -195,14 +198,15 @@ async function main() {
     assert(Array.isArray(data.membershipEvents), 'membershipEvents must be an array (OGS)');
   }));
 
-  results.push(await step('me_dashboard (me) — ladderMemberships', async () => {
+  results.push(await step('me_dashboard (me) — ladderMemberships rank matches get_ladder', async () => {
     const r = await authQueryAsPlayer(manifest, 'me', 'me_dashboard', { vars: ['ladderMemberships', 'currentLadderGames'] });
     assert(r.ok, !r.ok ? r.message : 'me_dashboard failed');
     const data = r.data as {
-      ladderMemberships?: { ladderId?: string }[];
+      ladderMemberships?: { ladderId?: string; rank?: number }[];
     };
-    const member = (data.ladderMemberships ?? []).some((m) => m.ladderId === ladderId);
-    assert(member, 'ladderId missing from ladderMemberships');
+    const member = (data.ladderMemberships ?? []).find((m) => m.ladderId === ladderId);
+    assert(member !== undefined, 'ladderId missing from ladderMemberships');
+    assert(member.rank === viewerRankFromGetLadder, `dashboard rank ${member.rank} !== get_ladder viewer.rank ${viewerRankFromGetLadder}`);
   }));
 
   results.push(await step('submit_ladder_comment (me)', async () => {
@@ -213,27 +217,6 @@ async function main() {
     });
     assert(r.ok, !r.ok ? r.message : 'submit_ladder_comment failed');
   }));
-
-  if (ogsMode) {
-    results.push(await step('join_ladder_pool (me) — rejected in OGS mode', async () => {
-      const r = await authQueryAsPlayer(manifest, 'me', 'join_ladder_pool', { ladderId });
-      expectQueryError(r, 'pool');
-    }));
-
-    results.push(await step('respond_ladder_challenge (t2) — rejected in OGS mode', async () => {
-      const r = await authQueryAsPlayer(manifest, 't2', 'respond_ladder_challenge', {
-        id: '00000000-0000-0000-0000-000000000000',
-        metaGame,
-        response: true,
-      });
-      expectQueryError(r, 'automatically');
-    }));
-  } else {
-    results.push(await step('leave_ladder_pool (me) — idempotent', async () => {
-      const r = await authQueryAsPlayer(manifest, 'me', 'leave_ladder_pool', { ladderId });
-      assert(r.ok, !r.ok ? r.message : 'leave_ladder_pool failed');
-    }));
-  }
 
   let challengesFrozen = false;
   let generalBelowSkippedRematch = false;
