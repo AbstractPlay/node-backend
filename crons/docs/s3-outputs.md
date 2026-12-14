@@ -17,8 +17,8 @@ Static artifacts are published to **`records.abstractplay.com`** (S3 + CloudFron
 | `meta/{metaGame}.json` | `records` | Game records filtered by meta game name; orphan keys deleted after each run when absent from current output |
 | `player/{playerId}.json` | `records` | Game records for one player |
 | `event/{eventId}.json` | `records` | Game records for a tournament, org event, or ladder (`eventId` = `ladderId`) |
-| `ttm/{playerId}.json` | `records-ttm` | Array of inter-move durations (milliseconds) |
-| `mvtimes.json` | `records-move-times` | Move activity counts by meta game and time window |
+| `ttm/{playerId}.json` | `records` | Array of inter-move durations (milliseconds) |
+| `mvtimes.json` | `records` | Move activity counts by meta game and time window |
 | `recommendations/cooccur.json` | `records` | PMI co-occurrence matrix for game recommendations (`records-cooccur` manual recovery only) |
 | `tournament-summary.json` | `records` | Per-player tournament aggregate stats (`tournament-data` manual recovery only) |
 | `player/tournaments/{playerId}.json` | `records` | Individual tournament results for one player |
@@ -120,7 +120,7 @@ First deploy after this change enqueues all candidates (no v2 manifest yet). Leg
 
 ## `mvtimes.json`
 
-Produced by `records-move-times`. Object with:
+Produced by `records` (move-times builder). Object with:
 
 | Key | Meaning |
 |-----|---------|

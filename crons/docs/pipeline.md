@@ -11,7 +11,7 @@ EventBridge cron expressions use `*` in the day-of-month field (daily). For exam
 | Time | Function(s) | Depends on |
 |------|-------------|------------|
 | Daily 00:00 | `dumpdb` | — |
-| Daily 03:00 / 03:45 | `records` @ 03:00; `records-rec-analytics` @ 03:45 | `records` reads the dump once (also writes `cooccur.json`, `recommendations/analytics/ingest/latest.json`, tournament summaries, `ladder-stats.json`, game records). `records-rec-analytics` aggregates rec impressions from that ingest artifact (no DDB scan). `records-ttm` and `records-move-times` still read the dump separately until phase 2. |
+| Daily 03:00 / 03:45 | `records` @ 03:00; `records-rec-analytics` @ 03:45 | `records` reads the dump once (game records, `cooccur.json`, `ttm/*`, `mvtimes.json`, tournament summaries, `ladder-stats.json`, ops ingest artifacts). `records-rec-analytics` aggregates rec impressions from that ingest artifact (no DDB scan). |
 | Daily 04:00 | `records-manifest` | Records batch outputs |
 | Daily 06:00 | `summarize` | `ALL.json` in records bucket |
 | Daily 06:15 | `player-summary-fanout` | Enqueues `player/*-summary.json` writes via SQS |
@@ -23,7 +23,7 @@ Live crons (`starttournaments`, `standingchallenges`) run on separate daily sche
 
 ```mermaid
 flowchart TD
-    dumpdb["dumpdb daily 00:00 UTC"] --> batch["records (unified cooccur + tournament ingest) + records-ttm + records-move-times daily 03:00"]
+    dumpdb["dumpdb daily 00:00 UTC"] --> batch["records unified dump ingest daily 03:00"]
     recanalytics["records-rec-analytics daily 03:45"] --> ops[(ops S3 ingest artifact)]
     records --> ops
     recanalytics --> s3ops[(private ops S3)]
@@ -67,16 +67,12 @@ Writes to `records.abstractplay.com`:
 - `recommendations/cooccur.json` — PMI matrix (formerly `records-cooccur`)
 - `tournament-summary.json` and `player/tournaments/{playerId}.json` (formerly `tournament-data`)
 - `ladder-stats.json` — ladder analytics (see [`summarizeLadder.ts`](../src/functions/summarizeLadder.ts)); consumed by `summarize` at 06:00
+- `ttm/{playerId}.json` — per-player inter-move durations (milliseconds)
+- `mvtimes.json` — move-activity windows, seasonality, `weeklyActiveMovers`
 
-`records-cooccur` and `tournament-data` remain deployable for **manual** `aws lambda invoke` recovery (no EventBridge schedule).
+Optional invoke payload (partial recovery): `{ "builders": ["moveTimes"], "exportUid": "..." }` — see [`ingestPlan.ts`](../src/ingest/ingestPlan.ts). Daily cron uses `{}` (all builders).
 
-### `records-ttm`
-
-Same dump ingestion, but computes per-player inter-move durations from the game stack. Writes `ttm/{playerId}.json` (array of milliseconds).
-
-### `records-move-times`
-
-Builds move-activity summaries over 7, 30, 180, and 365-day windows, plus site-wide move-time seasonality (DOW/hour bins) and **`weeklyActiveMovers`** (distinct players with ≥1 move per seven-day bucket). Writes `mvtimes.json`.
+`records-cooccur`, `tournament-data`, `records-ttm`, and `records-move-times` remain deployable for **manual** `aws lambda invoke` recovery (no EventBridge schedule).
 
 ### `records-rec-analytics`
 
@@ -104,9 +100,23 @@ From `crons/` (implementation: `bin/run-records-pipeline.mjs`):
 npm run run-records-pipeline -- --stage prod
 npm run run-records-pipeline -- --stage prod --log   # live CloudWatch tail per step
 npm run run-records-pipeline -- --from summarize     # resume mid-pipeline
+npm run run-records-pipeline -- --only moveTimes     # records with partial builders
+npm run run-records-pipeline -- --from records-ttm   # legacy alias → records { builders: ["ttm"] }
+npm run run-records-pipeline -- --list-steps
+npm run run-records-pipeline -- --dry-run --stage prod
 ```
 
-Default run order matches prod schedules (minus `dumpdb`): 03:00 batch (sequential), early `records-manifest`, `summarize`, `player-summary-fanout`, `rating-change-notifications`, wait for player-summary SQS workers, late `records-manifest`.
+Default run order matches prod schedules (minus `dumpdb`): 03:00 batch (`records` then `records-rec-analytics`), early `records-manifest`, `summarize`, `player-summary-fanout`, `rating-change-notifications`, wait for player-summary SQS workers, late `records-manifest`.
+
+| Failure / goal | Command |
+|----------------|---------|
+| `records` failed mid-run | `npm run run-records-pipeline -- --stage prod --from records --log` |
+| `ALL.json` OK, `mvtimes.json` stale | `npm run run-records-pipeline -- --stage prod --only moveTimes` |
+| TTM shards only | `--from records-ttm` or `--only ttm` |
+| Co-occurrence only | `--only cooccur` or invoke `records-cooccur` |
+| Reprocess a pinned export | add `--export-uid <uid>` on `records` invoke |
+| Summarize only | `--from summarize` |
+| Skip SQS wait after fan-out | `--skip-wait` |
 
 **Do not** use `serverless invoke` for long jobs such as `records` or `summarize`: the default ~2 minute SDK read timeout **retries** and stacks duplicate Lambda executions while the first run is still going. The pipeline uses **`aws lambda invoke` with a 900s CLI read timeout** and stage profiles (`AbstractPlayProd` / `AbstractPlayDev`).
 

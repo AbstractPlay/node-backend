@@ -19,6 +19,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 ### Changed
 
 - **Crons / pipeline:** **`records`** streams the DynamoDB export once and also writes **`recommendations/cooccur.json`** and tournament summaries (outputs previously built by separate 03:00 Lambdas). Dump consumers prefer **`AWSDynamoDB/latest-export.json`** with manifest fallback. **`records-cooccur`** and **`tournament-data`** schedules disabled — manual invoke for recovery only.
+- **Crons / pipeline:** **`records`** also builds **`ttm/{playerId}.json`** and **`mvtimes.json`** (formerly separate 03:00 dump scans). **`records-ttm`** and **`records-move-times`** schedules disabled; **`run-records-pipeline`** supports **`--only`**, **`--export-uid`**, legacy **`--from`** aliases, and optional **`builders`** payload on **`records`** invoke.
 - **Crons / recommendations:** **`records`** extracts **`RECOMMENDS#`** impression rows into ops S3 **`recommendations/analytics/ingest/latest.json`**; **`records-rec-analytics`** aggregates from that artifact (no live DynamoDB table scan). Schedule **03:45 UTC** so ingest runs after **`records`**.
 - **IAM:** API and crons Lambda roles no longer grant **`dynamodb:Scan`** (partition Query + dump ingest only; ops scripts use developer credentials).
 - **Ops:** **`reconcile-tournament-by-user`** uses **`USER`** partition Query and per-user **`TOURNAMENTBYUSER#`** Query (no table Scan); optional **`--user-id`**.
