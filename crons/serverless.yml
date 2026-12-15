@@ -623,8 +623,31 @@ resources:
       Fn::Equals:
         - ${self:provider.stage}
         - prod
+    CronsDevStage:
+      Fn::Equals:
+        - ${self:provider.stage}
+        - dev
 
   Resources:
+    # Dev once registered dump-export-ready on shared abstractplay-db-dump; dropping the S3 event
+    # deletes Serverless's custom resource, which still needs bucket notification APIs on that bucket
+    # after generated IAM no longer lists it (policy updates before custom resource delete).
+    CronsCustomResourcesDumpBucketNotifyPolicy:
+      Type: AWS::IAM::Policy
+      Condition: CronsDevStage
+      Properties:
+        PolicyName: crons-custom-resources-dump-bucket-notify-${self:provider.stage}
+        Roles:
+          - Ref: IamRoleCustomResourcesLambdaExecution
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetBucketNotification
+                - s3:PutBucketNotification
+              Resource: arn:aws:s3:::${self:custom.dumpbucket}
+
     RecordsErrorsAlarm:
       Type: AWS::CloudWatch::Alarm
       Condition: OpsAlertsEnabled
