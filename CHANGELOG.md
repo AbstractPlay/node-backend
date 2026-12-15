@@ -36,7 +36,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 ### Fixed
 
 - **Crons / pipeline:** **`dump-export-ready`** (S3 on export **`manifest-summary.json`**) writes **`AWSDynamoDB/latest-export.json`** when the nightly dump finishes; dump readers use the newer of pointer vs newest manifest so **`records`** no longer ingests yesterday’s export after today’s export is in S3.
-- **Crons / deploy:** **`dump-export-ready`** S3 trigger on **`abstractplay-db-dump`** is registered from **prod** crons only so dev and prod stacks do not define overlapping bucket notification filters.
+- **Crons / deploy:** **`dump-export-ready`** S3 trigger on **`abstractplay-db-dump`** is registered from **prod** crons only so dev and prod stacks do not define overlapping bucket notification filters; dev crons IAM allows the Serverless S3 custom resource to detach the old notification when the trigger is removed.
 - **Ladders:** OGS **`general_below`** `createLadderGame` defender `ConditionExpression` — valid DynamoDB syntax (no `+`; OR groups not split by `.join(' AND ')`); `lintHandBuiltDynamoConditionExpression` guards assembly regressions; **`ladder-dev-smoke`** requires successful **`general_below`** and **`immediate_below`** challenges when the dev board allows.
 - **Challenges:** **`open_challenge_counts`** omits the requester’s own open listings (banner hidden when only self-issued challenges exist).
 
