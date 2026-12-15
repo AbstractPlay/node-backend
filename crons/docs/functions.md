@@ -28,7 +28,7 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | **Layer** | No |
 | **Input** | S3 event |
 | **Output** | `AWSDynamoDB/latest-export.json` on the dump bucket |
-| **Notes** | Reserved concurrency 1; runs when nightly export finishes (~minutes after `dumpdb`) |
+| **Notes** | Reserved concurrency 1; runs when nightly export finishes (~minutes after `dumpdb`). S3 notification is attached on **prod** crons deploy only (`abstractplay-db-dump` is shared; dev stack keeps the Lambda for manual invoke). |
 
 ### `records`
 

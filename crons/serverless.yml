@@ -17,6 +17,17 @@ custom:
   scheduleEnabled:
     prod: true
     dev: false
+  # Shared prod dump bucket: only one stage may register S3 ObjectCreated (overlap rejected by S3).
+  dumpExportReadyS3Events:
+    prod:
+      - s3:
+          bucket: ${self:custom.dumpbucket}
+          existing: true
+          event: s3:ObjectCreated:*
+          rules:
+            - prefix: AWSDynamoDB/
+            - suffix: manifest-summary.json
+    dev: []
   # At most one concurrent run per batch Lambda (overlapping manual + schedule invokes queue/throttle).
   batchJobReservedConcurrency: 1
   # S3 ObjectCreated fan-out (thumbnails, bulk prerender uploads). Unbounded concurrent peaked ~273 (Nov 2026).
@@ -205,14 +216,7 @@ functions:
     memorySize: 512
     reservedConcurrency: 1
     logRetentionInDays: 30
-    events:
-      - s3:
-          bucket: ${self:custom.dumpbucket}
-          existing: true
-          event: s3:ObjectCreated:*
-          rules:
-            - prefix: AWSDynamoDB/
-            - suffix: manifest-summary.json
+    events: ${self:custom.dumpExportReadyS3Events.${self:provider.stage}}
 
   records:
     handler: src/functions/records.handler
