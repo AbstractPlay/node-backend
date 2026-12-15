@@ -22,6 +22,7 @@ import {
 } from '@backend/lib/abandonedAccountDumpCandidates.js';
 
 export const DUMP_BUCKET = 'abstractplay-db-dump';
+export const EXPORT_PREFIX = 'AWSDynamoDB/';
 export const LATEST_DUMP_EXPORT_KEY = 'AWSDynamoDB/latest-export.json';
 
 export type LatestDumpExportPointer = {
@@ -117,6 +118,32 @@ async function readLatestDumpExportPointer(s3: S3Client): Promise<LatestDumpExpo
   }
 }
 
+export function exportUidFromArn(exportArn: string): string {
+  const match = exportArn.match(/\/export\/([^/]+)$/);
+  if (match === null) {
+    throw new Error(`Could not parse export uid from ExportArn "${exportArn}"`);
+  }
+  return match[1]!;
+}
+
+/** `AWSDynamoDB/{uid}/manifest-summary.json` → uid, or null if the key is not an export manifest. */
+export function exportUidFromManifestKey(key: string): string | null {
+  const match = key.match(/^AWSDynamoDB\/([^/]+)\/manifest-summary\.json$/);
+  return match?.[1] ?? null;
+}
+
+/** Refresh `latest-export.json` for a completed export uid (manifest + data/*.ion.gz keys). */
+export async function publishLatestDumpExportPointer(
+  s3: S3Client,
+  uid: string,
+): Promise<ResolvedDumpExport> {
+  const allContents = await listDumpBucketObjects(s3);
+  const exportRef = resolveDumpExportByUid(allContents, uid);
+  await writeLatestDumpExportPointer(s3, exportRef);
+  console.log(`Wrote ${LATEST_DUMP_EXPORT_KEY} for export ${exportRef.uid} (asOf ${exportRef.asOfIso})`);
+  return exportRef;
+}
+
 export async function writeLatestDumpExportPointer(
   s3: S3Client,
   exportRef: ResolvedDumpExport,
@@ -161,19 +188,40 @@ export function resolveDumpExportByUid(allContents: _Object[], uid: string): Res
   };
 }
 
-export async function readLatestDumpExport(s3: S3Client): Promise<ResolvedDumpExport> {
-  const pointer = await readLatestDumpExportPointer(s3);
-  if (pointer !== null && pointer.dataFileKeys.length > 0) {
-    return {
-      uid: pointer.uid,
-      manifestKey: pointer.manifestKey,
-      asOfMs: Date.parse(pointer.asOf),
-      asOfIso: pointer.asOf,
-      dataFiles: pointer.dataFileKeys.map(Key => ({ Key })),
-    };
+export function preferNewerDumpExport(
+  pointer: LatestDumpExportPointer,
+  fromListing: ResolvedDumpExport,
+): ResolvedDumpExport {
+  const pointerAsOfMs = Date.parse(pointer.asOf);
+  if (!Number.isFinite(pointerAsOfMs) || pointer.dataFileKeys.length === 0) {
+    return fromListing;
   }
+  const listingIsNewer = fromListing.asOfMs > pointerAsOfMs
+    || (fromListing.asOfMs === pointerAsOfMs && fromListing.uid !== pointer.uid);
+  if (listingIsNewer) {
+    console.log(
+      `Dump export: newer manifest ${fromListing.uid} (asOf ${fromListing.asOfIso}) `
+        + `than pointer ${pointer.uid} (asOf ${pointer.asOf}); using listing`,
+    );
+    return fromListing;
+  }
+  return {
+    uid: pointer.uid,
+    manifestKey: pointer.manifestKey,
+    asOfMs: pointerAsOfMs,
+    asOfIso: pointer.asOf,
+    dataFiles: pointer.dataFileKeys.map(Key => ({ Key })),
+  };
+}
+
+export async function readLatestDumpExport(s3: S3Client): Promise<ResolvedDumpExport> {
   const allContents = await listDumpBucketObjects(s3);
-  return resolveDumpExportFromListing(allContents);
+  const fromListing = resolveDumpExportFromListing(allContents);
+  const pointer = await readLatestDumpExportPointer(s3);
+  if (pointer !== null) {
+    return preferNewerDumpExport(pointer, fromListing);
+  }
+  return fromListing;
 }
 
 /** Latest export by pointer/listing, or a pinned uid (ops re-run). */

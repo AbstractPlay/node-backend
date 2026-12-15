@@ -18,6 +18,18 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | **Output** | DynamoDB export to `abstractplay-db-dump` (ION) |
 | **Notes** | Exports `abstract-play-prod` table only; prunes exports older than 7 days |
 
+### `dump-export-ready`
+
+| | |
+|---|---|
+| **Handler** | `src/functions/dump-export-ready.ts` |
+| **Schedule** | S3 `ObjectCreated` on `abstractplay-db-dump` (`AWSDynamoDB/*/manifest-summary.json`) |
+| **Timeout / memory** | 60 s / 512 MB |
+| **Layer** | No |
+| **Input** | S3 event |
+| **Output** | `AWSDynamoDB/latest-export.json` on the dump bucket |
+| **Notes** | Reserved concurrency 1; runs when nightly export finishes (~minutes after `dumpdb`) |
+
 ### `records`
 
 | | |

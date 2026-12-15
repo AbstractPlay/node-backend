@@ -198,6 +198,22 @@ functions:
           # midnight UTC daily
           schedule: cron(0 0 * * ? *)
 
+  dump-export-ready:
+    handler: src/functions/dump-export-ready.handler
+    description: Writes latest-export.json when a DynamoDB export manifest lands in S3
+    timeout: 60
+    memorySize: 512
+    reservedConcurrency: 1
+    logRetentionInDays: 30
+    events:
+      - s3:
+          bucket: ${self:custom.dumpbucket}
+          existing: true
+          event: s3:ObjectCreated:*
+          rules:
+            - prefix: AWSDynamoDB/
+            - suffix: manifest-summary.json
+
   records:
     handler: src/functions/records.handler
     description: Generates static lists of game records
