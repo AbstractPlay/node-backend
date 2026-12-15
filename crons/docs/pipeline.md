@@ -1,6 +1,6 @@
 # Records pipeline
 
-The batch pipeline runs **daily** (UTC) against the latest completed DynamoDB export in `abstractplay-db-dump`. Downstream jobs use whichever export finished most recently (`AWSDynamoDB/latest-export.json` when present, otherwise `manifest-summary.json` `LastModified`) — not necessarily the export started at that day's midnight `dumpdb` run.
+The batch pipeline runs **daily** (UTC) against the latest completed DynamoDB export in `abstractplay-db-dump`. **`dumpdb`** starts the export at 00:00; **`dump-export-ready`** (S3 `ObjectCreated` on `manifest-summary.json`) writes **`AWSDynamoDB/latest-export.json`** when the export finishes; **`records`** refreshes the same pointer after ingest. Readers prefer that pointer when it matches the newest manifest in the bucket (listing wins if the pointer is older).
 
 ## Schedule overview
 
@@ -11,6 +11,7 @@ EventBridge cron expressions use `*` in the day-of-month field (daily). For exam
 | Time | Function(s) | Depends on |
 |------|-------------|------------|
 | Daily 00:00 | `dumpdb` | — |
+| (after export) | `dump-export-ready` | S3 manifest → `latest-export.json` |
 | Daily 03:00 / 03:00:30 / 03:45 | `records` @ 03:00; `dashboard-cruft-cleanup` @ 03:00; `abandoned-account-deletion` @ 03:30; `records-rec-analytics` @ 03:45 | `records` reads the dump once (game records, thumbnails candidates, ops cleanup candidates, `cooccur.json`, `ttm/*`, `mvtimes.json`, tournament summaries, `ladder-stats.json`, ops ingest artifacts). Cruft/delete crons confirm on live DDB from ops artifact (no dump rescan when artifact exists). `records-rec-analytics` aggregates rec impressions from ingest artifact (no DDB scan). |
 | Daily 04:00 | `records-manifest` | Records batch outputs |
 | Daily 06:00 | `summarize` | `ALL.json` in records bucket |
@@ -23,9 +24,11 @@ Live crons (`starttournaments`, `standingchallenges`) run on separate daily sche
 
 ```mermaid
 flowchart TD
-    dumpdb["dumpdb daily 00:00 UTC"] --> batch["records unified dump ingest daily 03:00"]
+    dumpdb["dumpdb daily 00:00 UTC"] --> s3dump[(abstractplay-db-dump)]
+    s3dump --> ready["dump-export-ready on manifest-summary.json"]
+    ready --> batch["records unified dump ingest daily 03:00"]
     recanalytics["records-rec-analytics daily 03:45"] --> ops[(ops S3 ingest artifact)]
-    records --> ops
+    batch --> ops
     recanalytics --> s3ops[(private ops S3)]
     batch --> manifest1["records-manifest daily 04:00"]
     batch --> summarize["summarize daily 06:00"]
@@ -37,7 +40,6 @@ flowchart TD
     fanout --> manifest2["records-manifest daily 07:30"]
     live1["starttournaments 10:00 and 22:00 UTC"] --> ddb[(DynamoDB live)]
     live2["standingchallenges 00:00 and 12:00 UTC"] --> ddb
-    dumpdb --> s3dump[(abstractplay-db-dump)]
     batch --> s3rec[(records.abstractplay.com)]
     summarize --> s3rec
     manifest1 --> s3rec
@@ -48,7 +50,7 @@ flowchart TD
 
 Triggers a DynamoDB **point-in-time export** of the prod table (`abstract-play-prod`) to S3 bucket `abstractplay-db-dump` in ION format. AWS writes export files under `AWSDynamoDB/{uid}/data/*.ion.gz` plus a `manifest-summary.json`.
 
-The export is asynchronous — downstream jobs resolve the **latest** export (`latest-export.json` pointer written by `records`, or manifest `LastModified` fallback) and process all `data/*.ion.gz` files for that UID. Exports older than seven days are pruned by `dumpdb`.
+The export completes asynchronously (~minutes). **`dump-export-ready`** runs on **`manifest-summary.json`** creation and writes **`latest-export.json`** with that uid and data file keys. **`dumpdb`** prunes exports older than seven days on its schedule (before the new manifest exists). Downstream 03:00 jobs read the pointer (or a newer manifest from listing if the pointer lags).
 
 ## Step 2: Record generation (daily 03:00)
 
@@ -126,7 +128,7 @@ Batch Lambdas use **`reservedConcurrency: 1`** in `serverless.yml` so only one e
 
 ## Failure and timing
 
-- `dumpdb` starts at 00:00; the 03:00 batch uses the latest **completed** export, which may be from the previous day if today's export is still running
+- `dumpdb` starts at 00:00; `dump-export-ready` should update `latest-export.json` before the 03:00 batch (typically within a few minutes). If the pointer lags, `records` still resolves the newer manifest from bucket listing
 - If `records` fails, `ALL.json` is stale and `summarize` reflects old data
 - `records-manifest` writes `_manifest.json` with current S3 listing — clients see whatever is at the origin after cache revalidation (no blanket invalidation)
 
