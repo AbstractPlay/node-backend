@@ -35,12 +35,12 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | | |
 |---|---|
 | **Handler** | `src/functions/records.ts` |
-| **Schedule** | Daily 03:00 UTC |
+| **Schedule** | Daily **03:00 UTC** (core `builders`) and **03:50 UTC** (timing: `ttm`, `moveTimes`) |
 | **Timeout / memory** | 900 s / 10240 MB |
 | **Layer** | gameslib |
-| **Input** | Latest ION dump |
-| **Output** | `ALL.json`, `meta/*.json`, `player/*.json`, `event/*.json`, `recommendations/cooccur.json`, `ttm/*.json`, `mvtimes.json`, `internal/thumbnail-candidates/*`, ops `internal/ops-candidates/latest.json`, ops `recommendations/analytics/ingest/latest.json`, ops `gamemove-layout/ingest/latest.json`, tournament shards, `ladder-stats.json` |
-| **Notes** | Uses `GameFactory`, `genRecord`, `addResource`; marks AI players via BOT records |
+| **Input** | EventBridge `builders` + optional `exportUid`; latest ION dump |
+| **Output** | Core: `ALL.json`, shards, `cooccur.json`, `ladder-stats.json`, thumbnail + ops ingest artifacts, `internal/ingest-status.json` (`coreCompletedAt`). Timing: `ttm/*`, `mvtimes.json`, `timingCompletedAt` on ingest-status |
+| **Notes** | Two passes beat 900s cap; `{}` manual invoke runs all builders (may timeout). EventBridge **`maximumRetryAttempts: 0`**. |
 
 ### `records-ttm`
 
@@ -118,9 +118,9 @@ Batch dump consumers run **daily at 03:00 UTC** and read the latest completed IO
 | **Schedule** | Daily 06:00 UTC |
 | **Timeout / memory** | 900 s / 5120 MB |
 | **Layer** | gameslib |
-| **Input** | `ALL.json`; `mvtimes.json` (seasonality); live `USERS` query for geo stats |
+| **Input** | `internal/ingest-status.json` preflight; `ALL.json`; `mvtimes.json` (seasonality); live `USERS` query for geo stats |
 | **Output** | `_summary.json`, `_summary-site.json`, `_summary-players.json`, `_summary-ratings.json`; `stats/rivalries.json` on private ops bucket |
-| **Notes** | See [Summarize](/crons/summarize/) |
+| **Notes** | Fails without fresh timing ingest (prod); `SUMMARIZE_SKIP_INGEST_CHECK=true` on dev. See [Summarize](/crons/summarize/) |
 
 ### `player-summary-fanout`
 

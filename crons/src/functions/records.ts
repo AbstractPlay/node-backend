@@ -45,6 +45,7 @@ import {
     shouldCollectGameForMoveTimes,
 } from "../ingest/moveTimesIngest.js";
 import { writeTtmAndMoveTimesOutputs } from "../ingest/timingIngest.js";
+import { updateIngestStatusAfterRecordsPass } from "../utils/ingestStatus.js";
 import {
     buildCooccurArtifactFromState,
     cooccurIngestStats,
@@ -480,6 +481,12 @@ export const handler: Handler = async (event: unknown) => {
             histogramOriginFallbackMs,
         });
     }
+
+    await updateIngestStatusAfterRecordsPass(s3, REC_BUCKET, {
+        exportUid: exportRef.uid,
+        exportAsOf: exportRef.asOfIso,
+        plan,
+    });
 
     console.log("ALL DONE");
   })

@@ -50,7 +50,7 @@ With AWS credentials configured for the target stage:
 npm run run-records-pipeline -- --stage prod
 ```
 
-Uses `bin/run-records-pipeline.mjs` (`aws lambda invoke`, 900s read timeout). Avoid `serverless invoke` for `records` / `summarize` — see [Records pipeline — manual run](/crons/pipeline/#manual-full-pipeline-run-records-pipeline).
+Uses `scripts/run-records-pipeline.mjs` (`aws lambda invoke`, 900s read timeout). Avoid `serverless invoke` for `records` / `summarize` — see [Records pipeline — manual run](/crons/pipeline/#manual-full-pipeline-run-records-pipeline).
 
 Most batch functions expect prod S3 buckets and a completed DB dump. For code changes, prefer unit tests (`src/functions/summarizeHelpers.test.ts`) or invoke against dev stacks with caution — schedules are disabled on dev.
 
@@ -65,8 +65,8 @@ Canonical copy lives in repo-root [`locales/`](https://github.com/AbstractPlay/n
 ```
 src/functions/     Lambda handlers (one file per function)
 src/types/         Shared TypeScript types
-scripts/           Repo tooling (layers build, ops helpers)
-bin/               Local-only ops scripts (gitignored; not in CI)
+scripts/           Repo tooling (layers build, records pipeline CLI, ops helpers)
+bin/               Local-only scratch scripts (gitignored; not in CI)
 serverless.yml     Function definitions and schedules
 docs/              Developer documentation (published at /crons/)
 ```
