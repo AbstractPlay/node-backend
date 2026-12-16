@@ -72,7 +72,7 @@ Builders: `records`, `ladder`, `cooccur`, `tournament`, `recEvents`, `layoutEven
 
 Builders: `ttm`, `moveTimes`. Second ION stream writes `ttm/*` and **`mvtimes.json`**, then sets **`timingCompletedAt`** on ingest-status.
 
-Optional invoke payload (recovery): `{ "builders": ["moveTimes"], "exportUid": "..." }`. Manual **`{}`** (all builders) may exceed 900s — use two-step or `--only` via [`run-records-pipeline`](bin/run-records-pipeline.mjs).
+Optional invoke payload (recovery): `{ "builders": ["moveTimes"], "exportUid": "..." }`. Manual **`{}`** (all builders) may exceed 900s — use two-step or `--only` via [manual full pipeline run](/crons/pipeline/#manual-full-pipeline-run-records-pipeline).
 
 `records-cooccur`, `tournament-data`, `records-ttm`, and `records-move-times` remain deployable for **manual** `aws lambda invoke` recovery (no EventBridge schedule).
 
