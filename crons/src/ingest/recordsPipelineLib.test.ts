@@ -4,7 +4,7 @@ import {
     recordsPassInvocations,
     RECORDS_CORE_BUILDERS,
     RECORDS_TIMING_BUILDERS,
-} from '../../bin/run-records-pipeline-lib.mjs';
+} from '../../scripts/run-records-pipeline-lib.mjs';
 
 describe('recordsPipelineLib', () => {
     it('recordsPassInvocations emits core then timing by default', () => {
