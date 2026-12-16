@@ -1,5 +1,10 @@
 // tslint:disable: no-console
 import { PutObjectCommand, S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+    assertIngestReadyForSummarize,
+    headS3Object,
+    readIngestStatus,
+} from "../utils/ingestStatus.js";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ELOBasic, type APGameRecord } from "@abstractplay/recranks";
@@ -144,7 +149,28 @@ function buildGameInfoByUid(): Map<string, GameInfoFlags> {
     return map;
 }
 
+async function ensureIngestReadyForSummarize(): Promise<void> {
+    if (process.env.SUMMARIZE_SKIP_INGEST_CHECK === 'true') {
+        console.log('SUMMARIZE_SKIP_INGEST_CHECK=true; skipping ingest preflight');
+        return;
+    }
+    const status = await readIngestStatus(s3, REC_BUCKET);
+    const [allJson, mvtimesJson] = await Promise.all([
+        headS3Object(s3, REC_BUCKET, 'ALL.json'),
+        headS3Object(s3, REC_BUCKET, MVTIMES_KEY),
+    ]);
+    assertIngestReadyForSummarize(status, { allJson, mvtimesJson });
+    if (status === null) {
+        throw new Error('Ingest preflight: assertIngestReadyForSummarize returned without status');
+    }
+    console.log(
+        `Ingest preflight OK for export ${status.exportUid} (timing ${status.timingCompletedAt})`,
+    );
+}
+
 export const handler: Handler = async () => {
+    await ensureIngestReadyForSummarize();
+
     const gameInfoByUid = buildGameInfoByUid();
     const legacyRecordStats = { legacyGameIds: 0, legacyVariantFallbacks: 0 };
     const recordGameIdFallback: RecordGameIdFallback = {

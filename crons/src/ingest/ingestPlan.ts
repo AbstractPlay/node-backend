@@ -1,16 +1,26 @@
 'use strict';
 
-export const DUMP_INGEST_BUILDER_IDS = [
+/** Nightly 03:00 UTC pass — must finish within Lambda 900s before timing pass. */
+export const RECORDS_CORE_BUILDERS = [
     'records',
     'ladder',
     'cooccur',
     'tournament',
-    'ttm',
-    'moveTimes',
     'recEvents',
     'layoutEvents',
     'thumbnails',
     'opsCandidates',
+] as const;
+
+/** Nightly 03:50 UTC pass — TTM shards + `mvtimes.json`. */
+export const RECORDS_TIMING_BUILDERS = [
+    'ttm',
+    'moveTimes',
+] as const;
+
+export const DUMP_INGEST_BUILDER_IDS = [
+    ...RECORDS_CORE_BUILDERS,
+    ...RECORDS_TIMING_BUILDERS,
 ] as const;
 
 export type DumpIngestBuilderId = typeof DUMP_INGEST_BUILDER_IDS[number];
@@ -57,4 +67,11 @@ export function resolveIngestPlan(event: unknown): ResolvedIngestPlan {
 
 export function shouldRunIngestBuilder(plan: ResolvedIngestPlan, id: DumpIngestBuilderId): boolean {
     return plan.builders.has(id);
+}
+
+export function planIncludesAllBuilders(
+    plan: ResolvedIngestPlan,
+    ids: readonly DumpIngestBuilderId[],
+): boolean {
+    return ids.every(id => plan.builders.has(id));
 }

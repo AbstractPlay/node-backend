@@ -48,6 +48,9 @@ custom:
   abandonedAccountDeleteDryRun:
     dev: 'true'
     prod: 'false'
+  summarizeSkipIngestCheck:
+    dev: 'true'
+    prod: 'false'
   stageSiteHost:
     dev: play.dev.abstractplay.com
     prod: play.abstractplay.com
@@ -231,11 +234,33 @@ functions:
       - !Ref AbstractplayGameslibLambdaLayer
     events:
       - eventBridge:
-          name: abstractplay-${self:provider.stage}-records
-          description: Generates static lists of game records
+          name: abstractplay-${self:provider.stage}-records-core
+          description: Core dump ingest (ALL.json, sidecars, ops artifacts) without timing builders
           enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
-          # 3am UTC daily (uses latest completed dump by LastModified)
           schedule: cron(0 3 * * ? *)
+          retryPolicy:
+            maximumRetryAttempts: 0
+          input:
+            builders:
+              - records
+              - ladder
+              - cooccur
+              - tournament
+              - recEvents
+              - layoutEvents
+              - thumbnails
+              - opsCandidates
+      - eventBridge:
+          name: abstractplay-${self:provider.stage}-records-timing
+          description: TTM shards and mvtimes.json (second dump pass)
+          enabled: ${self:custom.scheduleEnabled.${self:provider.stage}}
+          schedule: cron(50 3 * * ? *)
+          retryPolicy:
+            maximumRetryAttempts: 0
+          input:
+            builders:
+              - ttm
+              - moveTimes
 
   records-ttm:
     handler: src/functions/records-ttm.handler
@@ -374,6 +399,8 @@ functions:
     layers:
       - !Ref AbstractplayGameslibLambdaLayer
     logRetentionInDays: 30
+    environment:
+      SUMMARIZE_SKIP_INGEST_CHECK: ${self:custom.summarizeSkipIngestCheck.${self:provider.stage}}
     events:
       - eventBridge:
           name: abstractplay-${self:provider.stage}-summarize
@@ -663,6 +690,28 @@ resources:
         Period: 60
         EvaluationPeriods: 1
         Threshold: 1
+        ComparisonOperator: GreaterThanOrEqualToThreshold
+        TreatMissingData: notBreaching
+        AlarmActions:
+          - Fn::ImportValue: ${self:custom.opsAlertsTopicImport}
+        OKActions:
+          - Fn::ImportValue: ${self:custom.opsAlertsTopicImport}
+
+    RecordsDurationAlarm:
+      Type: AWS::CloudWatch::Alarm
+      Condition: OpsAlertsEnabled
+      Properties:
+        AlarmName: abstractplay-crons-records-duration-${self:provider.stage}
+        AlarmDescription: records Lambda reached the 900s timeout ceiling
+        Namespace: AWS/Lambda
+        MetricName: Duration
+        Dimensions:
+          - Name: FunctionName
+            Value: !Ref RecordsLambdaFunction
+        ExtendedStatistic: p100
+        Period: 60
+        EvaluationPeriods: 1
+        Threshold: 899000
         ComparisonOperator: GreaterThanOrEqualToThreshold
         TreatMissingData: notBreaching
         AlarmActions:

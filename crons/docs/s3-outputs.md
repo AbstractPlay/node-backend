@@ -23,6 +23,7 @@ Static artifacts are published to **`records.abstractplay.com`** (S3 + CloudFron
 | `tournament-summary.json` | `records` | Per-player tournament aggregate stats (`tournament-data` manual recovery only) |
 | `player/tournaments/{playerId}.json` | `records` | Individual tournament results for one player |
 | `ladder-stats.json` | `records` | Ladder leaderboards and board snapshots (active boards only); merged into `_summary-site.json` by `summarize` |
+| `internal/ingest-status.json` | `records` | Per-export ingest gates: `coreCompletedAt`, `timingCompletedAt` (read by `summarize` preflight) |
 | `internal/thumbnail-candidates/manifest.json` | `records` | Manifest of per-meta reservoir samples for `thumbnails` (export uid, meta list) |
 | `internal/thumbnail-candidates/{metaGame}.json` | `records` | Sampled active/completed `GAME` rows (with state) for one meta game |
 

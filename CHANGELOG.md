@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0.0-beta`. CI publishes tarballs as `1.0.0-ci-<GitHub Actions run id>.0` (see `.github/workflows/deploy-dev.js.yml` and `deploy-prod.js.yml`). Prod runs **two** Serverless stacks from this repo — API/WebSocket (`abstract-play`) then scheduled jobs (`abstract-play-backend-crons` under `crons/`). Dated `[1.0.0-ci]` sections are batched **one block per calendar month** (header date is the last update that month); append new bullets under the current month’s section rather than adding a second November/October header. Entries below are grouped by theme; the exact CI build is whichever workflow run last deployed the stage you use.
 
-## [1.0.0-ci] - 2026-12-15
+## [1.0.0-ci] - 2026-12-16
 
 ### Added
 
@@ -18,6 +18,8 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Changed
 
+- **Crons / pipeline:** Nightly **`records`** split into **03:00 core** and **03:50 timing** EventBridge invokes (`builders` payloads) so each pass stays under the **900s** Lambda cap; **`run-records-pipeline`** invokes both passes before **`records-rec-analytics`**.
+- **Crons / pipeline:** **`records`** writes **`internal/ingest-status.json`**; **`summarize`** preflight fails fast when timing ingest or **`mvtimes.json`** is stale (no mixed `_summary-*` publish). Dev may set **`SUMMARIZE_SKIP_INGEST_CHECK=true`**.
 - **Crons / pipeline:** **`records`** streams the DynamoDB export once and also writes **`recommendations/cooccur.json`** and tournament summaries (outputs previously built by separate 03:00 Lambdas). Dump consumers prefer **`AWSDynamoDB/latest-export.json`** with manifest fallback. **`records-cooccur`** and **`tournament-data`** schedules disabled — manual invoke for recovery only.
 - **Crons / pipeline:** **`records`** also builds **`ttm/{playerId}.json`** and **`mvtimes.json`** (formerly separate 03:00 dump scans). **`records-ttm`** and **`records-move-times`** schedules disabled; **`run-records-pipeline`** supports **`--only`**, **`--export-uid`**, legacy **`--from`** aliases, and optional **`builders`** payload on **`records`** invoke.
 - **Crons / pipeline:** **`records`** writes **`internal/thumbnail-candidates/*`** (reservoir samples for **`thumbnails`** @ 06:00) and ops **`internal/ops-candidates/latest.json`** (dashboard cruft + abandoned-account deletion candidates). **`thumbnails`**, **`dashboard-cruft-cleanup`**, and **`abandoned-account-deletion`** read those artifacts with dump-scan fallback for recovery.
@@ -35,6 +37,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Fixed
 
+- **Crons / ops:** CloudWatch alarm **`abstractplay-crons-records-duration-*`** when **`records`** duration p100 reaches the timeout ceiling.
 - **Crons / pipeline:** **`dump-export-ready`** (S3 on export **`manifest-summary.json`**) writes **`AWSDynamoDB/latest-export.json`** when the nightly dump finishes; dump readers use the newer of pointer vs newest manifest so **`records`** no longer ingests yesterday’s export after today’s export is in S3.
 - **Crons / deploy:** **`dump-export-ready`** S3 trigger on **`abstractplay-db-dump`** is registered from **prod** crons only so dev and prod stacks do not define overlapping bucket notification filters; dev crons IAM allows the Serverless S3 custom resource to detach the old notification when the trigger is removed.
 - **Ladders:** OGS **`general_below`** `createLadderGame` defender `ConditionExpression` — valid DynamoDB syntax (no `+`; OR groups not split by `.join(' AND ')`); `lintHandBuiltDynamoConditionExpression` guards assembly regressions; **`ladder-dev-smoke`** requires successful **`general_below`** and **`immediate_below`** challenges when the dev board allows.
