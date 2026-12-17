@@ -163,12 +163,12 @@ export function assertIngestReadyForSummarize(
     if (allJson === undefined) {
         throw new Error('Summarize blocked: ALL.json missing');
     }
-    const coreMs = Date.parse(status.coreCompletedAt);
-    if (Number.isFinite(coreMs) && allJson.lastModifiedMs + 1000 < coreMs) {
+    const exportMs = Date.parse(status.exportAsOf);
+    if (Number.isFinite(exportMs) && allJson.lastModifiedMs + 1000 < exportMs) {
         throw new Error(
-            `Summarize blocked: ALL.json older than core ingest `
+            `Summarize blocked: ALL.json older than dump export `
                 + `(ALL ${new Date(allJson.lastModifiedMs).toISOString()}, `
-                + `coreCompletedAt ${status.coreCompletedAt})`,
+                + `exportAsOf ${status.exportAsOf})`,
         );
     }
 }

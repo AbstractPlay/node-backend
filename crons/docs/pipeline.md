@@ -86,7 +86,7 @@ Lists all objects in the records bucket, writes `_manifest.json` (v2 schema with
 
 ## Step 4: Summarize (daily 06:00)
 
-**Preflight:** unless `SUMMARIZE_SKIP_INGEST_CHECK=true` (dev default), fails fast when `internal/ingest-status.json` lacks `timingCompletedAt` for the current export or when **`mvtimes.json`** is older than the timing completion — **no** `_summary-*.json` writes (ops alarm via `abstractplay-crons-summarize-errors-*`).
+**Preflight:** unless `SUMMARIZE_SKIP_INGEST_CHECK=true` (dev default), fails fast when ingest-status lacks **`timingCompletedAt`**, when **`mvtimes.json`** is older than timing completion, or when **`ALL.json`** predates the dump **`exportAsOf`** — **no** `_summary-*.json` writes (ops alarm via `abstractplay-crons-summarize-errors-*`).
 
 Then reads `ALL.json`, `mvtimes.json`, computes site-wide analytics. See [Summarize](/crons/summarize/).
 

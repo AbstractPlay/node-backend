@@ -83,4 +83,30 @@ describe('ingestStatus', () => {
             mvtimesJson: { lastModifiedMs: Date.parse('2026-12-16T03:56:00.000Z') },
         })).not.toThrow();
     });
+
+    it('assertIngestReadyForSummarize allows ALL.json written before coreCompletedAt', () => {
+        const status: IngestStatus = {
+            exportUid: 'export-a',
+            exportAsOf: '2026-12-17T00:02:55.000Z',
+            coreCompletedAt: '2026-12-17T03:12:41.758Z',
+            timingCompletedAt: '2026-12-17T03:57:09.361Z',
+        };
+        expect(() => assertIngestReadyForSummarize(status, {
+            allJson: { lastModifiedMs: Date.parse('2026-12-17T03:10:01.000Z') },
+            mvtimesJson: { lastModifiedMs: Date.parse('2026-12-17T03:57:10.000Z') },
+        })).not.toThrow();
+    });
+
+    it('assertIngestReadyForSummarize rejects ALL.json from before export', () => {
+        const status: IngestStatus = {
+            exportUid: 'export-a',
+            exportAsOf: '2026-12-17T00:02:55.000Z',
+            coreCompletedAt: '2026-12-17T03:12:41.758Z',
+            timingCompletedAt: '2026-12-17T03:57:09.361Z',
+        };
+        expect(() => assertIngestReadyForSummarize(status, {
+            allJson: { lastModifiedMs: Date.parse('2026-12-16T19:31:35.000Z') },
+            mvtimesJson: { lastModifiedMs: Date.parse('2026-12-17T03:57:10.000Z') },
+        })).toThrow(/ALL.json older than dump export/);
+    });
 });
