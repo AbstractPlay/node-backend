@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0.0-beta`. CI publishes tarballs as `1.0.0-ci-<GitHub Actions run id>.0` (see `.github/workflows/deploy-dev.js.yml` and `deploy-prod.js.yml`). Prod runs **two** Serverless stacks from this repo — API/WebSocket (`abstract-play`) then scheduled jobs (`abstract-play-backend-crons` under `crons/`). Dated `[1.0.0-ci]` sections are batched **one block per calendar month** (header date is the last update that month); append new bullets under the current month’s section rather than adding a second November/October header. Entries below are grouped by theme; the exact CI build is whichever workflow run last deployed the stage you use.
 
-## [1.0.0-ci] - 2026-12-16
+## [1.0.0-ci] - 2026-12-17
 
 ### Added
 
@@ -37,6 +37,7 @@ Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0
 
 ### Fixed
 
+- **Crons / pipeline:** **`summarize`** ingest preflight no longer treats **`ALL.json`** S3 time as stale when it was written mid–core pass before **`coreCompletedAt`**; freshness is vs **`exportAsOf`** (still blocks pre-export **`ALL.json`**).
 - **Crons / ops:** CloudWatch alarm **`abstractplay-crons-records-duration-*`** when **`records`** duration p100 reaches the timeout ceiling.
 - **Crons / pipeline:** **`dump-export-ready`** (S3 on export **`manifest-summary.json`**) writes **`AWSDynamoDB/latest-export.json`** when the nightly dump finishes; dump readers use the newer of pointer vs newest manifest so **`records`** no longer ingests yesterday’s export after today’s export is in S3.
 - **Crons / deploy:** **`dump-export-ready`** S3 trigger on **`abstractplay-db-dump`** is registered from **prod** crons only so dev and prod stacks do not define overlapping bucket notification filters; dev crons IAM allows the Serverless S3 custom resource to detach the old notification when the trigger is removed.
