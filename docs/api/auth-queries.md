@@ -122,6 +122,10 @@ Per-user board colours and preferred colour are configured via **Customize** (`s
 |-------|---------|------------|
 | `block_player` | Block a player | `playerId` |
 | `unblock_player` | Unblock a player | `playerId` |
+| `get_player_note` | Read your private note about a player | `subjectId` � returns `{ note: string \| null }`; only the authenticated owner can read |
+| `update_player_note` | Save or clear your private note about a player | `subjectId`, optional `note` (omit or empty to delete). Markdown, 2KB UTF-8 max; images allowed. Returns `{ note, playerNoteSubjects }` |
+
+`me_profile` / `me_dashboard` include `playerNoteSubjects` (subject user ids only, no note text) for UI highlights.
 
 See [Player blocking](/backend/subsystems/player-blocking/).
 

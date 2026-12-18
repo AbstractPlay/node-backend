@@ -63,6 +63,11 @@ Most access patterns use `Query` on `pk` with optional `begins_with` on `sk`. Se
   - pk: `TAG`
   - sk: `<userid>`
 
+- **Private player notes** � per-user Markdown notes about other players (owner-only; not on public queries)
+  - pk: `PLAYERNOTE#<ownerUserId>`
+  - sk: `<subjectPlayerId>`
+  - `note` � UTF-8 Markdown (max 2KB; images allowed; no raw HTML)
+
 - **Customizations** � per-user, per-game UI settings (board colours, preferred colour, glyph map)
   - pk: `CUSTOMIZATION#<userid>`
   - sk: `<metaGame>`

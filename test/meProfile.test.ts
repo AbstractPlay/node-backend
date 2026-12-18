@@ -31,6 +31,7 @@ const ancillary: MeAncillaryData = {
   watchedGames: [],
   highlights: [],
   representatives: [],
+  playerNoteSubjects: [],
 };
 
 describe('buildMeProfilePayload', () => {
