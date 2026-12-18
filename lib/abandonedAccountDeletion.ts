@@ -425,6 +425,7 @@ export async function deleteHumanUserData(
     `CUSTOMIZATION#${userId}`,
     `PLAYGROUND#${userId}`,
     `ARENAFB#${userId}`,
+    `PLAYERNOTE#${userId}`,
     `TAG`,
   ];
 

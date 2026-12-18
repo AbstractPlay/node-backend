@@ -42,6 +42,7 @@ export const AUTH_READ_EXEMPT_QUERIES = [
   'list_notifications',
   'list_playground_saves',
   'get_playground_save',
+  'get_player_note',
   'standing_challenges',
   'all_standing_challenges',
   'open_challenge_counts',
