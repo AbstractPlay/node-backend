@@ -17,6 +17,7 @@ export type MeAncillaryData = {
   watchedGames: GameMarkSummary[];
   highlights: HighlightEntry[];
   representatives: RepresentativeEntry[];
+  playerNoteSubjects: string[];
 };
 
 export type MeChallengeData = {
@@ -48,6 +49,7 @@ export type MeProfilePayload = {
   watchedGames: GameMarkSummary[];
   highlights: HighlightEntry[];
   representatives: RepresentativeEntry[];
+  playerNoteSubjects: string[];
   vacation: VacationSnapshot;
 };
 
@@ -103,6 +105,7 @@ export function buildMeProfilePayload(
     watchedGames: ancillary.watchedGames,
     highlights: ancillary.highlights,
     representatives: ancillary.representatives,
+    playerNoteSubjects: ancillary.playerNoteSubjects,
     vacation,
   };
 }

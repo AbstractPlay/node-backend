@@ -17,6 +17,7 @@ import {
   resolveLadderMembershipsForDashboard,
 } from '../ladders/currentForDashboard.js';
 import { listActiveGameKeys, loadDashboardGames, type DashboardGame } from '../dashboardGames.js';
+import { listPlayerNoteSubjectIds } from '../playerNotes/storage.js';
 import { runDashboardMaintenance } from '../dashboardMaintenance.js';
 import {
   readVacationSnapshot,
@@ -169,6 +170,7 @@ async function resolveMeAncillary(userId: string, user: FullUser): Promise<MeAnc
     watchedGames,
     highlights,
     representatives,
+    playerNoteSubjects,
   ] = await Promise.all([
     tagWork,
     standingWork,
@@ -178,6 +180,7 @@ async function resolveMeAncillary(userId: string, user: FullUser): Promise<MeAnc
     listWatchedGames(ddbDocClient, tableName, userId),
     listHighlights(ddbDocClient, tableName, userId),
     listUserRecommendations(ddbDocClient, tableName, userId),
+    listPlayerNoteSubjectIds(ddbDocClient, tableName, userId),
   ]);
 
   let tags: TagList[] = [];
@@ -212,6 +215,7 @@ async function resolveMeAncillary(userId: string, user: FullUser): Promise<MeAnc
     watchedGames,
     highlights,
     representatives,
+    playerNoteSubjects,
   };
 }
 
