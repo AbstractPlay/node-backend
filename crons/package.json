@@ -43,7 +43,7 @@
   },
   "packageManager": "npm@11.6.2",
   "dependencies": {
-    "@abstractplay/gameslib": "1.0.0-ci-50709978012.0",
+    "@abstractplay/gameslib": "1.0.0-ci-50818744442.0",
     "@abstractplay/recranks": "1.0.0-ci-42691185522.0",
     "@abstractplay/renderer": "1.0.0-ci-49166022310.0",
     "@aws-sdk/client-cloudwatch": "^3.1128.0",
