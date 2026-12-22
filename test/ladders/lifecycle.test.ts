@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeLadderStatusAfterMemberChange,
+  isLadderActivationTransition,
   shouldSetEverActivated,
 } from '../../lib/ladders/lifecycle.js';
 
@@ -26,6 +27,14 @@ describe('ladder lifecycle (Phase 1 gate: 4 members → active)', () => {
   it('sets everActivated on first transition forming → active', () => {
     expect(shouldSetEverActivated('forming', 'active', false)).toBe(true);
     expect(shouldSetEverActivated('active', 'suspended', true)).toBe(true);
+  });
+
+  it('detects activation when forming or suspended becomes active', () => {
+    expect(isLadderActivationTransition('forming', 'active')).toBe(true);
+    expect(isLadderActivationTransition('suspended', 'active')).toBe(true);
+    expect(isLadderActivationTransition('active', 'active')).toBe(false);
+    expect(isLadderActivationTransition('forming', 'forming')).toBe(false);
+    expect(isLadderActivationTransition('active', 'suspended')).toBe(false);
   });
 
   it('drops to suspended after activation when count falls below min', () => {
