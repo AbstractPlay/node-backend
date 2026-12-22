@@ -62,6 +62,7 @@ Users control which in-app categories are created via `settings.all.inAppNotific
 | `ladderChat` | `ladderChat` |
 | `ladderJoin` | `ladderJoin` (`join_ladder` / `new_ladder` creator join) |
 | `ladderLeave` | `ladderLeave` (`leave_ladder`) |
+| `ladderActive` | `ladderActive` (ladder `forming` or `suspended` ? `active`) |
 | `ladderPointsGain` | `ladderPointsChange` when `delta` &gt; 0 (`applyLadderGameEnd`) |
 | `ladderPointsLoss` | `ladderPointsChange` when `delta` &lt; 0 (`applyLadderGameEnd`) |
 | `ladderDecay` | `ladderDecay` (crons `ladder-decay`) |
@@ -78,6 +79,7 @@ Users control which in-app categories are created via `settings.all.inAppNotific
 | `ladderPointsChange` | Decisive ladder game settled (`applyLadderGameEnd`) | Pref gated as `ladderPointsGain` or `ladderPointsLoss` from sign of `delta`; draw (? = 0) emits none |
 | `ladderJoin` | `join_ladder` (including rejoin) | Ladder display name in body |
 | `ladderLeave` | `leave_ladder` | Ladder display name in body |
+| `ladderActive` | Ladder reaches `active` from `forming` or `suspended` | One notification per member; ladder display name in body |
 | `ladderChat` | Ladder hub chat (`submit_ladder_comment`) | One active notification per ladder until dismissed (like tournament chat) |
 | `ladderDecay` | Daily ladder inactivity decay (`ladder-decay` cron) | `delta`, `pointsBefore`, `pointsAfter` |
 | `ratingChange` | Daily batch Glicko diff after summarize (crons stack) | Game name links to `/ratings/{metaGame}`; variant labels in message when applicable |

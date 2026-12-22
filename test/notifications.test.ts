@@ -233,6 +233,16 @@ describe('inApp notification prefs', () => {
     );
     assert.equal(
       inAppCategoryForBody({
+        type: 'ladderActive',
+        ladderId: 'ladder-1',
+        metaGame: 'go',
+        variants: [],
+        displayName: 'Go',
+      }),
+      'ladderActive',
+    );
+    assert.equal(
+      inAppCategoryForBody({
         type: 'tournamentStart',
         tournamentId: 'tour-1',
         metaGame: 'go',
