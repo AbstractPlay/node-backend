@@ -63,6 +63,7 @@ Clients use `watchLadders` (see [WebSockets](/backend/subsystems/websockets/)) f
 | Type | When |
 |------|------|
 | `ladderJoin` / `ladderLeave` | Member joins or leaves |
+| `ladderActive` | Ladder becomes `active` from `forming` or `suspended` (all members) |
 | `ladderRankChange` | Rank leapfrog after decisive settlement (`ladderRankUp` / `ladderRankDown` prefs) |
 | `ladderBoot` | Boot after timeout or abandon |
 | `ladderChat` | `submit_ladder_comment` |

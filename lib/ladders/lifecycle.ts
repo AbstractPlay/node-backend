@@ -13,6 +13,14 @@ export function computeLadderStatusAfterMemberChange(
   return 'suspended';
 }
 
+export function isLadderActivationTransition(
+  previousStatus: LadderStatus,
+  nextStatus: LadderStatus,
+): boolean {
+  return nextStatus === 'active'
+    && (previousStatus === 'forming' || previousStatus === 'suspended');
+}
+
 export function shouldSetEverActivated(
   previousStatus: LadderStatus,
   nextStatus: LadderStatus,

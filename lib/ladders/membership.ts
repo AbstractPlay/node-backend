@@ -6,6 +6,7 @@ import {
 import { ddbDocClient } from '../ddb.js';
 import {
   computeLadderStatusAfterMemberChange,
+  isLadderActivationTransition,
   shouldSetEverActivated,
 } from './lifecycle.js';
 import { ladderByUserPk, ladderPlayerSk } from './keys.js';
@@ -15,6 +16,7 @@ import type { LadderPlayerRecord, LadderRecord } from './types.js';
 import { revokePendingLadderChallengesForUser } from './challengeRevoke.js';
 import { formatLadderDisplayName } from './displayName.js';
 import {
+  enqueueLadderActiveNotifications,
   enqueueLadderJoinNotification,
   enqueueLadderLeaveNotification,
 } from '../notifications.js';
@@ -170,6 +172,25 @@ async function notifyLadderLeave(userid: string, ladder: LadderRecord): Promise<
   }
 }
 
+async function notifyLadderActivated(
+  ladder: LadderRecord,
+  memberIds: string[],
+): Promise<void> {
+  if (memberIds.length === 0) {
+    return;
+  }
+  try {
+    await enqueueLadderActiveNotifications(ddbDocClient, TABLE(), memberIds, {
+      ladderId: ladder.id,
+      metaGame: ladder.metaGame,
+      variants: ladder.variants,
+      displayName: formatLadderDisplayName(ladder.metaGame, ladder.variants),
+    });
+  } catch (err) {
+    console.warn(`applyLadderMemberCountUpdate: ladder active notification failed for ${ladder.id}`, err);
+  }
+}
+
 async function applyLadderMemberCountUpdate(
   ladder: LadderRecord,
   activeMemberCount: number,
@@ -197,6 +218,9 @@ async function applyLadderMemberCountUpdate(
     },
   }));
   await ogsSeedRanksOnActivation(ladder.id, ladder.everActivated, everActivated);
+  if (isLadderActivationTransition(previousStatus, nextStatus)) {
+    await notifyLadderActivated(ladder, activeMemberIds);
+  }
 }
 
 export async function leaveLadderMembership(

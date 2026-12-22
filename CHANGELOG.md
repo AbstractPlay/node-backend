@@ -7,13 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since the `1.0.0-beta` release, the version in `package.json` has stayed at `1.0.0-beta`. CI publishes tarballs as `1.0.0-ci-<GitHub Actions run id>.0` (see `.github/workflows/deploy-dev.js.yml` and `deploy-prod.js.yml`). Prod runs **two** Serverless stacks from this repo — API/WebSocket (`abstract-play`) then scheduled jobs (`abstract-play-backend-crons` under `crons/`). Dated `[1.0.0-ci]` sections are batched **one block per calendar month** (header date is the last update that month); append new bullets under the current month’s section rather than adding a second November/October header. Entries below are grouped by theme; the exact CI build is whichever workflow run last deployed the stage you use.
 
-## [1.0.0-ci] - 2026-12-18
+## [1.0.0-ci] - 2026-12-22
 
 ### Added
 
 - **Players:** Private per-user Markdown notes about other players (`PLAYERNOTE#` / `get_player_note` / `update_player_note`); `me_profile` exposes `playerNoteSubjects` (ids only).
 - **Crons / stats:** `records` builds **`ladder-stats.json`** from daily ION `LADDER*` rows (active ladders only): dominance (raw + normalized), defense streaks, membership and rank tenure, upset/leapfrog/volatility leaders, activity, multi-board participation. **`summarize`** merges into **`_summary-site.json`** as `ladderStats`.
 - **Ladders / tournaments:** Auth **`invite_to_ladder`** and **`invite_to_tournament`** — member/participant in-app invitations (`ladderInvitation` / `tournamentInvitation` notifications); tournament links resolve to open series signup; harassment caps return **409** with `inviteLimitCode` and `nextInviteAt`; blocked invitee gets silent success.
+- **Ladders:** In-app **`ladderActive`** notification when a ladder transitions from **`forming`** or **`suspended`** to **`active`** (one per member at activation).
 - **Challenges:** Auth **`open_challenge_counts`** — joinable open-challenge counts for one metaGame (optional `numPlayers` + `variants`; excludes requester’s own listings; filters blocked issuers) for new-challenge matchmaking UI.
 - **Games:** Correspondence **`submit_move`** observability — structured **`submitMoveTiming`** logs, CloudWatch metric **`SubmitMoveProcessingMs`** (`AbstractPlay/Correspondence`), and prod ops dashboard via **`npm run apply-submit-move-dashboard`** (`abstractplay-submit-move-prod`).
 

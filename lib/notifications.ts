@@ -29,6 +29,7 @@ export const IN_APP_NOTIFICATION_CATEGORIES = [
   'ladderChat',
   'ladderJoin',
   'ladderLeave',
+  'ladderActive',
   'ladderPointsGain',
   'ladderPointsLoss',
   'ladderRankUp',
@@ -98,6 +99,8 @@ export function inAppCategoryForBody(body: NotificationBody): InAppNotificationC
       return 'ladderJoin';
     case 'ladderLeave':
       return 'ladderLeave';
+    case 'ladderActive':
+      return 'ladderActive';
     case 'ladderPointsChange':
       return body.delta < 0 ? 'ladderPointsLoss' : 'ladderPointsGain';
     case 'ladderRankChange':
@@ -292,6 +295,13 @@ export type NotificationBody =
   }
   | {
     type: 'ladderLeave';
+    ladderId: string;
+    metaGame: string;
+    variants: string[];
+    displayName: string;
+  }
+  | {
+    type: 'ladderActive';
     ladderId: string;
     metaGame: string;
     variants: string[];
@@ -1246,6 +1256,28 @@ export async function enqueueLadderLeaveNotification(
     variants: params.variants,
     displayName: params.displayName,
   });
+}
+
+export async function enqueueLadderActiveNotifications(
+  client: DynamoDBDocumentClient,
+  tableName: string,
+  memberIds: string[],
+  params: {
+    ladderId: string;
+    metaGame: string;
+    variants: string[];
+    displayName: string;
+  },
+): Promise<void> {
+  const humanIds = await filterHumanIds(memberIds);
+  const body = {
+    type: 'ladderActive' as const,
+    ladderId: params.ladderId,
+    metaGame: params.metaGame,
+    variants: params.variants,
+    displayName: params.displayName,
+  };
+  await Promise.all(humanIds.map((userid) => createNotification(client, tableName, userid, body)));
 }
 
 export async function enqueueLadderRankChangeNotifications(
