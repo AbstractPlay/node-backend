@@ -1,7 +1,7 @@
 {
   "renderer": "1.0.0-ci-49166030608.0",
-  "updatedAt": "2026-12-16T18:58:55.479Z",
-  "source": "ci-deps.prod.json",
-  "gameslib": "1.0.0-ci-49666355750.0",
+  "updatedAt": "2026-12-18T23:43:13.547Z",
+  "source": "gameslib-ci-50411399897",
+  "gameslib": "1.0.0-ci-50411399897.0",
   "recranks": "1.0.0-ci-42691208778.0"
 }
