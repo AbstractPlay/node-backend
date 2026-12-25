@@ -120,9 +120,9 @@
     "crons"
   ],
   "dependencies": {
-    "@abstractplay/gameslib": "1.0.0-ci-51091950554.0",
+    "@abstractplay/gameslib": "1.0.0-ci-51713653164.0",
     "@abstractplay/recranks": "1.0.0-ci-42691185522.0",
-    "@abstractplay/renderer": "1.0.0-ci-49166022310.0",
+    "@abstractplay/renderer": "1.0.0-ci-51369230300.0",
     "@aws-sdk/client-api-gateway": "^3.1090.0",
     "@aws-sdk/client-apigatewaymanagementapi": "3.1090.0",
     "@aws-sdk/client-cloudformation": "3.1090.0",
