@@ -1,4 +1,10 @@
+import type { APGamesInformation } from "@abstractplay/gameslib";
 import { S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
+
+/** CDN thumbnail targets; optional `flags` means not experimental. */
+export function isProductionThumbnailGame(rec: APGamesInformation): boolean {
+    return !rec.flags?.includes("experimental");
+}
 
 /** Public thumbnail CDN bucket (JSON + SVG). */
 export const THUMB_BUCKET = "thumbnails.abstractplay.com";

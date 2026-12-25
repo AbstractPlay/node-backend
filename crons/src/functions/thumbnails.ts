@@ -10,7 +10,12 @@ import {
     type ThumbnailUploadFailure,
     type ThumbnailGenerationFailure,
 } from "../utils/thumbnailGeneration.js";
-import { createThumbnailS3Client, THUMB_BUCKET, THUMBNAIL_BROKEN_METAS } from "../utils/thumbnailConfig.js";
+import {
+    createThumbnailS3Client,
+    isProductionThumbnailGame,
+    THUMB_BUCKET,
+    THUMBNAIL_BROKEN_METAS,
+} from "../utils/thumbnailConfig.js";
 import { tryLoadThumbnailCandidatesFromRecords } from "../utils/thumbnailCandidatesArtifact.js";
 import { buildThumbnailSamplerMapFromDump } from "../utils/thumbnailsDumpScan.js";
 import { samplerMapFromThumbnailCandidatesArtifacts } from "../ingest/thumbnailCandidatesIngest.js";
@@ -81,7 +86,7 @@ export const handler: Handler = async () => {
             });
 
             const gameInfoProd = ([...gameinfo.values()] as APGamesInformation[]).filter(
-                (rec) => !rec.flags.includes("experimental"),
+                isProductionThumbnailGame,
             );
 
             const loaded = await tryLoadThumbnailCandidatesFromRecords(s3);
