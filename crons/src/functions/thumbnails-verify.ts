@@ -1,6 +1,11 @@
 import { gameinfo, type APGamesInformation } from "@abstractplay/gameslib";
 import type { Handler } from "aws-lambda";
-import { createThumbnailS3Client, THUMB_BUCKET, THUMBNAIL_BROKEN_METAS } from "../utils/thumbnailConfig.js";
+import {
+    createThumbnailS3Client,
+    isProductionThumbnailGame,
+    THUMB_BUCKET,
+    THUMBNAIL_BROKEN_METAS,
+} from "../utils/thumbnailConfig.js";
 import {
     findThumbnailFreshnessMismatches,
     type ObjectHead,
@@ -11,7 +16,7 @@ const s3 = createThumbnailS3Client();
 
 export const handler: Handler = async () => {
     const metas = ([...gameinfo.values()] as APGamesInformation[])
-        .filter((rec) => !rec.flags.includes("experimental"))
+        .filter(isProductionThumbnailGame)
         .map((rec) => rec.uid);
 
     const heads = new Map<string, ObjectHead>();
