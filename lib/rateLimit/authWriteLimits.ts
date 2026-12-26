@@ -55,6 +55,7 @@ export const AUTH_READ_EXEMPT_QUERIES = [
   'announcements_admin_list',
   'test_bot_status',
   'set_lastSeen',
+  'log_gamemove_layout_event',
 ] as const;
 
 export const AUTH_ADMIN_WRITE_EXEMPT_QUERIES = [
