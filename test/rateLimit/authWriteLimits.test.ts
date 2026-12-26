@@ -15,6 +15,7 @@ test('isAuthQueryReadExempt includes dashboard reads', () => {
   assert.equal(isAuthQueryReadExempt('me_dashboard'), true);
   assert.equal(isAuthQueryReadExempt('submit_move'), false);
   assert.equal(isAuthQueryReadExempt('set_lastSeen'), true);
+  assert.equal(isAuthQueryReadExempt('log_gamemove_layout_event'), true);
 });
 
 test('resolveAuthWriteRateLimitScopes stacks scoped + global', () => {
