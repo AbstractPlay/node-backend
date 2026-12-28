@@ -76,5 +76,6 @@
   "TournamentEndWinner_you": "Вы выиграли турнир!",
   "TournamentEndWinner_other": "{{winnerName}} выиграл турнир.",
   "TournamentEndStandingsHeader": "Итоговое положение в вашем дивизионе:",
-  "TournamentEndLink": "Посмотрите игры и результаты: https://play.abstractplay.com/tournament/{{metaGameUid}}/{{tournamentId}}"
+  "TournamentEndLink": "Посмотрите игры и результаты: https://play.abstractplay.com/tournament/{{metaGameUid}}/{{tournamentId}}",
+  "TournamentEndNextSignupRegistered": "Вы уже зарегистрированы на следующий турнир в этой серии."
 }
