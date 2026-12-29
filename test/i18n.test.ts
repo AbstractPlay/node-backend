@@ -33,6 +33,13 @@ test('changeLanguageForPlayer uses German when registered', async () => {
   assert.match(i18n.t('ChallengeSubject'), /Neue Herausforderung/);
 });
 
+test('changeLanguageForPlayer uses Swedish when registered', async () => {
+  await changeLanguageForPlayer({ language: 'sv' });
+  assert.equal(i18n.language, 'sv');
+  assert.match(i18n.t('ChallengeSubject'), /Ny utmaning/);
+  assert.ok(i18n.hasResourceBundle('sv', 'apgames'));
+});
+
 test('changeLanguageForPlayer maps es to es-US', async () => {
   const player = { language: 'es' };
   await changeLanguageForPlayer(player);
