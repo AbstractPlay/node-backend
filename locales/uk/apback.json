@@ -54,5 +54,16 @@
   "YourMoveSubjectUrgent": "AbstractPlay: ваш хід (urgent)",
   "YourMoveBatchedBodyUrgent_one": "Настала ваша черга в грі {{ count }}. Принаймні до однієї гри залишилося менше 24 годин на годиннику. Відвідайте https://play.abstractplay.com, щоб грати по черзі.",
   "YourMoveBatchedBodyUrgent_few": "Настала ваша черга в {{ count }} ігор. Принаймні до однієї гри залишилося менше 24 годин на годиннику. Відвідайте https://play.abstractplay.com, щоб грати по черзі.",
-  "YourMoveBatchedBodyUrgent_many": "Настала ваша черга в {{ count }} ігор. Принаймні до однієї гри залишилося менше 24 годин на годиннику. Відвідайте https://play.abstractplay.com, щоб грати по черзі."
+  "YourMoveBatchedBodyUrgent_many": "Настала ваша черга в {{ count }} ігор. Принаймні до однієї гри залишилося менше 24 годин на годиннику. Відвідайте https://play.abstractplay.com, щоб грати по черзі.",
+  "TournamentEndNextSignupRegistered": "Ви вже зареєстровані на наступний турнір цієї серії.",
+  "ChallengeSlotOpenedSubject": "Відкрито місце для участі у виклику",
+  "GameOverPushBody": "Ваша гра {{- metaGame}} завершилася.",
+  "TournamentEndIntro": "Турнір {{number}} серії {{- metaGame}} завершився.",
+  "ChallengeSlotOpenedChallengerBody": "{{quitter}} залишив(-ла) ваш виклик {{- metaGame}}. Тепер для всіх охочих відкрито {{count}} місць.",
+  "ChallengeParticipantLeftBody": "{{quitter}} залишив(-ла) виклик {{- metaGame}}. Він і досі відкритий для інших гравців.",
+  "EventEndLink": "Подивитися результати: https://play.abstractplay.com/event/{{eventId}}",
+  "EventEndSubject": "Подія {{- eventName}} завершилася",
+  "RemindUsernameSubject": "Abstract Play: ваше ім’я користувача",
+  "RemindUsernameBody": "Ви попросили нагадати ваше ім’я користувача для входу в Abstract Play.\n\nІм’я користувача: {{loginName}}",
+  "RemindUsernameSignInLine": "Увійдіть за посиланням нижче, використовуючи це ім’я користувача (а не ваше ім’я, яке відображається на сайті):"
 }
