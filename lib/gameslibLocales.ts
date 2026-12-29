@@ -36,7 +36,7 @@ export function applyGameslibBundlesTo(i18nInstance: i18n): void {
 
   const enApgames = i18nInstance.getResourceBundle('en', 'apgames');
   if (enApgames) {
-    for (const lng of ['pt', 'ta'] as const) {
+    for (const lng of ['pt', 'ta', 'sv'] as const) {
       i18nInstance.addResourceBundle(lng, 'apgames', enApgames, true, true);
     }
   }

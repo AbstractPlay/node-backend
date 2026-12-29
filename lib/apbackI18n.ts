@@ -5,10 +5,11 @@ import it from '../locales/it/apback.json';
 import esUS from '../locales/es-US/apback.json';
 import pt from '../locales/pt/apback.json';
 import ta from '../locales/ta/apback.json';
+import sv from '../locales/sv/apback.json';
 import { applyGameslibBundlesTo, GAMESLIB_APGAMES_LANGS } from './gameslibLocales.js';
 import i18n from './i18nInstance.js';
 
-const LOCALE_RESOURCES = { en, fr, de, it, 'es-US': esUS, pt, ta } as const;
+const LOCALE_RESOURCES = { en, fr, de, it, 'es-US': esUS, pt, ta, sv } as const;
 const REGISTERED_LANGUAGES = [
   ...new Set([...Object.keys(LOCALE_RESOURCES), ...GAMESLIB_APGAMES_LANGS]),
 ];
