@@ -78,7 +78,7 @@
   "TournamentRemoveSubject": "Vi estis forigita el turniro",
   "RemindUsernameSubject": "Abstract Play: via salutnomo",
   "RemindUsernameBody": "Vi petis rememorigon pri via salutnomo de Abstract Play.\n\nSalutnomo: {{loginName}}",
-  "RemindUsernameSignInLine": "Ensalutu per la suba ligilo uzante ĉi tiun salutnomon (ne vian montrotan nomon en la retejo):",
+  "RemindUsernameSignInLine": "Ensalutu per la suba ligilo uzante ĉi tiun salutnomon (ne vian montritan nomon en la retejo):",
   "ChallengeSlotOpenedChallengerBody": "{{quitter}} forlasis vian defion pri {{- metaGame}}. {{count}} sidloko(j) nun estas malfermita(j) al iu ajn.",
   "ChallengeSlotOpenedSubject": "AbstractPlay: sidloko en defio malfermiĝis",
   "ChallengeParticipantLeftBody": "{{quitter}} forlasis la defion pri {{- metaGame}}. Ĝi ankoraŭ estas malfermita al aliaj ludantoj.",
